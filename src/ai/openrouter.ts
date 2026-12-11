@@ -5,8 +5,8 @@ import { ToolRuntime } from "./tools.js";
 import { embedText } from "./embeddings.js";
 import type { ActionContext } from "../whatsapp/actions/types.js";
 
-type MediaInput = { mimetype: string; data: string };
-type UserContent = string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+type MediaInput = { mimetype: string; data: string; filename?: string };
+type UserContent = string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } } | { type: "file"; file: { filename: string; file_data: string } }>;
 
 type ProviderMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -33,12 +33,15 @@ export class OpenRouter {
     const messages: ProviderMessage[] = [
       { role: "system", content: context.system },
       ...context.history.map((item) => ({ role: item.role, content: item.content }) as ProviderMessage),
-      { role: "user", content: media ? [
+      { role: "user", content: media ? media.mimetype === "application/pdf" ? [
+        { type: "text", text: prompt || "Please inspect and summarize this PDF. Identify key points, important details, and uncertainties." },
+        { type: "file", file: { filename: media.filename || "attachment.pdf", file_data: "data:application/pdf;base64," + media.data } },
+      ] : [
         { type: "text", text: prompt || "Please inspect this image. Describe relevant contents and read visible text where possible." },
         { type: "image_url", image_url: { url: "data:" + media.mimetype + ";base64," + media.data } },
       ] : prompt },
     ];
-    await this.store.addMessage(chatId, "user", prompt + (media ? "\n[Image attachment: " + media.mimetype + "]" : ""));
+    await this.store.addMessage(chatId, "user", prompt + (media ? "\n[Attachment: " + media.mimetype + "]" : ""));
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60_000);
