@@ -150,6 +150,7 @@ export class ToolRuntime {
             const actionArgs = typeof args.arguments === "string" ? args.arguments.slice(0, 2000) : "";
             const targetChatId = typeof args.targetChatId === "string" ? args.targetChatId : undefined;
             content = await executeAgentAction(actionId, actionArgs, actionContext, targetChatId);
+            await this.store.recordAction(actionId, actionArgs || "No arguments", targetChatId, content.toLowerCase().includes("confirmation") ? "pending" : "success");
             break;
           }
           case "memory_search": {
