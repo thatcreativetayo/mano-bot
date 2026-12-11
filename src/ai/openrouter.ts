@@ -25,7 +25,7 @@ export class OpenRouter {
     this.tools = new ToolRuntime(store, env);
   }
 
-  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext, media?: MediaInput): Promise<string> {
+  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext, media?: MediaInput, allowTools = true): Promise<string> {
     const turn = { chatId, isSelfChat, ownerInvoked, messageId: actionContext?.message.id, query: prompt };
     let queryEmbedding: number[] | undefined;
     try { queryEmbedding = await embedText(this.env, prompt); } catch { /* lexical retrieval remains available when embeddings are unavailable */ }
@@ -59,8 +59,7 @@ export class OpenRouter {
           body: JSON.stringify({
             model: this.env.OPENROUTER_MODEL,
             messages,
-            tools: this.tools.definitions(turn),
-            tool_choice: "auto",
+            ...(allowTools ? { tools: this.tools.definitions(turn), tool_choice: "auto" } : {}),
             temperature: this.env.AI_TEMPERATURE,
             max_tokens: this.env.AI_MAX_TOKENS,
           }),
@@ -83,7 +82,7 @@ export class OpenRouter {
         const message = body.choices?.[0]?.message;
         if (!message) throw new Error("AI provider returned an empty response.");
 
-        if (message.tool_calls?.length) {
+        if (allowTools && message.tool_calls?.length) {
           messages.push({
             role: "assistant",
             content: message.content ?? null,
