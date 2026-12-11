@@ -18,7 +18,7 @@ export type MemoryRecord = {
 };
 export type ContactRecord = {
   chatId: string; displayName: string; aliases: string[]; relationship: string;
-  preferences: string[]; openLoops: string[]; notes: string[]; updatedAt: Date;
+  preferences: string[]; openLoops: string[]; notes: string[]; lastInteractionAt?: Date; whatsappNumber?: string; updatedAt: Date;
 };
 export type MemoryProposal = {
   id: string; scopeChatId: string | null; sourceChatId: string; sourceMessageId?: string;
