@@ -71,7 +71,7 @@ function requiredString(args: Record<string, unknown>, key: string, max = 2000):
 
 export class ToolRuntime {
   constructor(private store: Store) {}
-  definitions() { return [...tools, { type: "function", function: { name: "whatsapp_action", description: "Run one registered WhatsApp action requested by the owner. Sensitive and destructive actions automatically require !confirm. Never invent action IDs.", parameters: { type: "object", properties: { actionId: { type: "string", enum: namespaceActions().map((action) => action.id) }, arguments: { type: "string", description: "Exact command arguments for the selected action; empty string when none." } }, required: ["actionId", "arguments"], additionalProperties: false } } }]; }
+  definitions(turn: TurnContext) { return turn.isSelfChat ? [...tools, { type: "function", function: { name: "whatsapp_action", description: "Run a registered WhatsApp action at the owner’s explicit direction. Use chat.list or contact.search first to resolve exact IDs. Supply targetChatId when operating on another chat. Sensitive and destructive actions automatically require !confirm.", parameters: { type: "object", properties: { actionId: { type: "string", enum: namespaceActions().map((action) => action.id) }, arguments: { type: "string", description: "Exact arguments for the selected action; empty string when none." }, targetChatId: { type: "string", description: "Exact WhatsApp chat ID from MANO chat/contact results. Required for group actions." } }, required: ["actionId", "arguments"], additionalProperties: false } } }] : tools; }
 
   async execute(calls: ToolCall[], turn: TurnContext, actionContext?: ActionContext): Promise<ToolResult[]> {
     const results: ToolResult[] = [];
@@ -81,7 +81,7 @@ export class ToolRuntime {
         const args = parseArgs(call.function.arguments);
         switch (call.function.name) {
           case "whatsapp_action": {
-            if (!turn.ownerInvoked) throw new Error("Only the owner can execute WhatsApp actions.");
+            if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("WhatsApp actions are available only from the owner’s private self-chat.");
             if (!actionContext) throw new Error("WhatsApp action context is unavailable for this turn.");
             const actionId = requiredString(args, "actionId", 120);
             const actionArgs = typeof args.arguments === "string" ? args.arguments.slice(0, 2000) : "";
@@ -111,7 +111,7 @@ export class ToolRuntime {
             break;
           }
           case "task_create": {
-            if (!turn.ownerInvoked) throw new Error("Only the owner can create tasks.");
+            if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("Private tasks can only be created from self-chat.");
             const title = requiredString(args, "title", 300);
             const dueAt = args.dueAt;
             if (dueAt !== null && (typeof dueAt !== "string" || Number.isNaN(Date.parse(dueAt)))) throw new Error("dueAt must be a valid ISO-8601 timestamp or null.");
@@ -121,13 +121,13 @@ export class ToolRuntime {
             break;
           }
           case "task_list": {
-            if (!turn.ownerInvoked) throw new Error("Only the owner can access the private task list.");
+            if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("The private task list is only available in self-chat.");
             const tasks = await this.store.listTasks(20);
             content = tasks.length ? JSON.stringify(tasks.map(({id,title,dueAt,status}) => ({id,title,dueAt,status}))) : "No open tasks.";
             break;
           }
           case "task_complete": {
-            if (!turn.ownerInvoked) throw new Error("Only the owner can complete tasks.");
+            if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("Private tasks can only be completed from self-chat.");
             const id = requiredString(args, "taskId", 100);
             content = await this.store.completeTask(id) ? `Completed task ${id}.` : "Task not found or already completed.";
             break;
