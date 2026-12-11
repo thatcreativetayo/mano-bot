@@ -32,7 +32,7 @@ let whatsapp: WhatsappClientService;
 whatsapp = new WhatsappClientService(env, {
   onStatus: () => undefined,
   onMessage: async (message, raw, group) => {
-    if (!message.body) return;
+    if (!message.body && !(message.isSelfChat && message.hasMedia)) return;
     const senderAllowed =
       message.fromMe ||
       (message.isGroup &&
@@ -99,7 +99,21 @@ whatsapp = new WhatsappClientService(env, {
           "",
         )
       : message.body;
-    if (prompt) await reply(await ai.ask(message.chatId, prompt, message.isSelfChat, message.fromMe, { client: whatsapp.getRawClient(), message, raw, group }));
+    if (prompt || (message.isSelfChat && message.hasMedia)) {
+      let image: { mimetype: string; data: string } | undefined;
+      const viewOnce = (raw as typeof raw & { isViewOnce?: boolean }).isViewOnce;
+      if (message.isSelfChat && message.hasMedia && raw.type === "image" && !viewOnce) {
+        const downloaded = await raw.downloadMedia();
+        if (downloaded?.mimetype.startsWith("image/") && downloaded.data.length <= 6_000_000) {
+          image = { mimetype: downloaded.mimetype, data: downloaded.data };
+        } else if (downloaded) {
+          await reply("That image is too large to process. The current limit is approximately 4.5 MB.");
+          return;
+        }
+      }
+      const userPrompt = prompt || (image ? "" : "I sent an attachment. Can you inspect it?");
+      await reply(await ai.ask(message.chatId, userPrompt, message.isSelfChat, message.fromMe, { client: whatsapp.getRawClient(), message, raw, group }, image));
+    }
   },
 });
 const reminders = new ReminderScheduler(store, (text) => whatsapp.sendToSelf(text), env.OWNER_TIMEZONE);
