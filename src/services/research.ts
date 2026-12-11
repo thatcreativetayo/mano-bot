@@ -90,11 +90,15 @@ export class ResearchScheduler {
         }
       } catch (error) {
         const detail = error instanceof Error ? error.message : "Unknown research error.";
-        await this.store.failResearchJob(job.id, detail);
-        try {
-          await this.deliver("MANO research job failed · " + job.id + "\n" + detail);
-          await this.store.markResearchJobNotified(job.id);
-        } catch { /* notification worker retries after delivery becomes available */ }
+        if (await this.store.isResearchJobRunning(job.id)) {
+          await this.store.failResearchJob(job.id, detail);
+          try {
+            await this.deliver("MANO research job failed · " + job.id + "\n" + detail);
+            await this.store.markResearchJobNotified(job.id);
+          } catch { /* notification worker retries after delivery becomes available */ }
+        } else {
+          logger.warn({ err: error, jobId: job.id }, "Research finished but result notification will be retried");
+        }
       }
     } catch (error) {
       logger.error({ err: error }, "Research worker tick failed");
