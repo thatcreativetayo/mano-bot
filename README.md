@@ -51,14 +51,15 @@ MANO's self-chat is the private control plane. The AI integration uses an OpenRo
 - Durable background research jobs over one to five owner-supplied public URLs, with queued/running/completed/failed/cancelled states and retryable self-chat result delivery.
 - The existing WhatsApp action registry, available to the owner in self-chat. Targeted actions resolve an exact cached chat ID; sensitive and destructive actions show a target/argument preview and use the same two-minute confirmation flow as commands.
 - Bounded public URL fetching for HTML, plain text, JSON, and XML. It blocks local/private hosts, non-standard ports, redirects, unsupported schemes, and responses over 1 MB.
-- Multimodal image understanding for images sent directly to the owner’s self-chat. Images are sent to the vision model for the current turn and are not stored as binary files. View-once and non-image media are not processed.
+- Multimodal image understanding for images sent directly to the owner’s self-chat. Images are sent to the vision model for the current turn and are not stored as binary files. View-once media is never processed.
+- Optional voice-note transcription in self-chat via OpenRouter's audio transcription endpoint. Set `OPENROUTER_TRANSCRIBE_MODEL=nvidia/nemotron-3.5-transcribe` to enable it; this endpoint is paid, so it is opt-in. Document and video processing are not yet wired up.
 - Owner-local time context for interpreting relative dates.
 
 Memories are stored as structured MongoDB records with source chat/message provenance. Self-chat can search all owner memories; a DM or group can only retrieve memories scoped to that exact chat. Candidate memories remain pending until reviewed and approved in self-chat. Private contact dossiers, task tools, action audit, and the WhatsApp action tool are not exposed in shared chats. MANO does not silently turn every conversation into durable memory.
 
 Set `OWNER_TIMEZONE` to an IANA timezone such as `Africa/Lagos`. The reminder worker checks due tasks every 30 seconds and delivers them to self-chat when WhatsApp is connected. If delivery fails, the reminder remains pending for a later retry.
 
-Memory retrieval is request-aware and ranked by lexical relevance, phrase match, confidence, and recency; it is not vector/embedding search. Semantic embeddings/reranking, durable source-based research jobs are supported. Autonomous web search, document parsing, voice transcription, and video understanding remain follow-on implementation work; the current bot does not claim those capabilities. Background research currently works from URLs the owner supplies; it is not autonomous web search. URL fetching is a bounded page reader, not a full web-search engine.
+Memory retrieval is request-aware and combines lexical relevance, phrase match, confidence, recency, and semantic vector similarity. Embeddings use `OPENROUTER_EMBEDDING_MODEL` (default `openai/text-embedding-3-small`); if the embedding endpoint is unavailable, MANO falls back to lexical retrieval. Semantic embeddings/reranking, durable source-based research jobs are supported. Autonomous web search, document parsing, and video understanding remain follow-on implementation work; the current bot does not claim those capabilities. Background research currently works from URLs the owner supplies; it is not autonomous web search. URL fetching is a bounded page reader, not a full web-search engine.
 
 
 # mano-bot
