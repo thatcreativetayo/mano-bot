@@ -39,6 +39,10 @@ async function requireGroupAdmin(ctx: CommandContext) {
 }
 
 async function authorizeAction(ctx: CommandContext, action: Action) {
+  if (action.risk !== "read") {
+    const settings = await ctx.store.getOwnerSettings({ commandPrefix: ctx.env.COMMAND_PREFIX, wakeWord: "mano", timezone: ctx.env.OWNER_TIMEZONE });
+    if (settings.outboundPaused || settings.mode === "quiet" || settings.mode === "offline") throw new Error("MANO's outbound lock or current mode blocks write actions.");
+  }
   if (action.namespace === "group" && action.risk !== "read") {
     await requireGroupAdmin(ctx);
   }
@@ -48,7 +52,9 @@ export async function executeAgentAction(
   actionId: string,
   args: string,
   context: ActionContext,
-  targetChatId?: string,
+  targetChatId: string | undefined,
+  store: Store,
+  env: Env,
 ): Promise<string> {
   const [namespace, name] = actionId.split(".");
   if (!namespace || !name) throw new Error("Action ID must be a registered namespace.action pair.");
@@ -82,6 +88,10 @@ export async function executeAgentAction(
   }
 
   const authorize = async () => {
+    if (action.risk !== "read") {
+      const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
+      if (settings.outboundPaused || settings.mode === "quiet" || settings.mode === "offline") throw new Error("MANO's outbound lock or current mode blocks write actions.");
+    }
     if (action.namespace !== "group" || action.risk === "read") return;
     const chat = await actionContext.client.getChatById(actionContext.message.chatId);
     if (!chat.isGroup) throw new Error("Group actions can only run inside a group.");
