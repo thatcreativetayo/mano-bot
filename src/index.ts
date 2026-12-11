@@ -228,8 +228,88 @@ whatsapp = new WhatsappClientService(env, {
         return;
       }
     }
-    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "group", "send", "revise", "cancel", "mem", "remember", "forget"].includes(command.name)) {
+    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "group", "send", "revise", "cancel", "mem", "remember", "forget", "task", "remind", "job"].includes(command.name)) {
       try {
+        const parseDue = (value: string): Date => {
+          const input = value.trim();
+          const relative = input.match(/^in\s+(\d+)\s*(m|min|minutes?|h|hours?|d|days?)$/i);
+          if (relative) {
+            const unit = relative[2]!.toLowerCase();
+            const multiplier = unit.startsWith("m") ? 60_000 : unit.startsWith("h") ? 3_600_000 : 86_400_000;
+            return new Date(Date.now() + Number(relative[1]) * multiplier);
+          }
+          const parsed = new Date(input);
+          if (Number.isNaN(parsed.getTime())) throw new Error("Unrecognised time. Use an ISO timestamp or a relative duration such as `in 30m`, `in 2h`, or `in 1d`.");
+          return parsed;
+        };
+        if (command.name === "remind") {
+          const divider = command.args.indexOf("|");
+          if (divider < 1) { await reply("Usage: .remind <ISO time or in 30m|2h|1d> | <reminder>"); return; }
+          const dueAt = parseDue(command.args.slice(0, divider));
+          const title = command.args.slice(divider + 1).trim();
+          if (!title) { await reply("Reminder text cannot be empty."); return; }
+          const id = await store.createTask(title, dueAt, "", message.chatId);
+          await reply("Reminder created · " + id + "\nDue: " + dueAt.toISOString() + "\nIt will notify your self-chat.");
+          return;
+        }
+        if (command.name === "task") {
+          const [sub, ...rest] = command.args.trim().split(/\s+/);
+          const value = rest.join(" ").trim();
+          if (sub === "list" || !sub) {
+            const tasks = await store.listTasks(30);
+            await reply(tasks.length ? tasks.map((item) => item.id + " · " + item.title + (item.dueAt ? " · " + item.dueAt.toISOString() : " · no due date") + (item.recurrence ? " · " + item.recurrence : "")).join("\n") : "No open tasks.");
+            return;
+          }
+          if (sub === "add") {
+            const divider = value.indexOf("|");
+            const title = (divider < 0 ? value : value.slice(0, divider)).trim();
+            if (!title) { await reply("Usage: .task add <title> [| <ISO time or in 30m>]"); return; }
+            const dueAt = divider < 0 || !value.slice(divider + 1).trim() ? null : parseDue(value.slice(divider + 1));
+            const id = await store.createTask(title, dueAt, "", message.chatId);
+            await reply("Task created · " + id + (dueAt ? "\nDue: " + dueAt.toISOString() : ""));
+            return;
+          }
+          if (sub === "done" || sub === "cancel") {
+            const ok = sub === "done" ? await store.completeTask(value) : await store.cancelTask(value);
+            await reply(ok ? "Task " + (sub === "done" ? "completed." : "cancelled.") : "Open task not found.");
+            return;
+          }
+          if (sub === "snooze") {
+            const divider = value.indexOf("|");
+            if (divider < 1) { await reply("Usage: .task snooze <task-id> | <ISO time or in 30m>"); return; }
+            const id = value.slice(0, divider).trim();
+            const dueAt = parseDue(value.slice(divider + 1));
+            await reply(await store.snoozeTask(id, dueAt) ? "Task snoozed until " + dueAt.toISOString() + "." : "Open task not found.");
+            return;
+          }
+          await reply("Tasks: .task list, .task add <title> [| due time], .task done <id>, .task cancel <id>, .task snooze <id> | <time>. Use .remind <time> | <text> for reminders.");
+          return;
+        }
+        if (command.name === "job") {
+          const [sub, ...rest] = command.args.trim().split(/\s+/);
+          const id = rest.join(" ").trim();
+          if (sub === "list" || !sub) {
+            const jobs = await store.listResearchJobs(20);
+            await reply(jobs.length ? jobs.map((job) => job.id + " · " + job.status + " · " + job.prompt.slice(0, 100)).join("\n") : "No research jobs.");
+            return;
+          }
+          if (sub === "cancel") {
+            await reply(await store.cancelResearchJob(id) ? "Cancellation requested for " + id + "." : "Job not found or already finished.");
+            return;
+          }
+          await reply("Usage: .job list or .job cancel <job-id>");
+          return;
+        }
+        if (command.name === "research") {
+          const divider = command.args.indexOf("|");
+          if (divider < 1) { await reply("Usage: .research <question> | <public URL>[, <URL>...]. MANO researches only URLs you supply; it does not yet run autonomous web search."); return; }
+          const prompt = command.args.slice(0, divider).trim();
+          const urls = command.args.slice(divider + 1).split(",").map((url) => url.trim()).filter(Boolean);
+          if (!prompt || urls.length < 1 || urls.length > 5) { await reply("Provide a research question and between one and five public URLs."); return; }
+          const id = await store.createResearchJob(prompt, urls);
+          await reply("Research job queued · " + id + "\nSources: " + urls.length + "\nI'll send the result to this self-chat when it finishes.");
+          return;
+        }
         if (command.name === "remember") {
           const value = command.args.trim();
           if (!value) { await reply("Usage: .remember <fact to save>"); return; }
