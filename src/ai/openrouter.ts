@@ -22,7 +22,7 @@ export class OpenRouter {
   }
 
   async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext): Promise<string> {
-    const turn = { chatId, isSelfChat, ownerInvoked };
+    const turn = { chatId, isSelfChat, ownerInvoked, messageId: actionContext?.message.id };
     const context = await this.contexts.build(turn);
     const messages: ProviderMessage[] = [
       { role: "system", content: context.system },
