@@ -31,7 +31,7 @@ export class ActionExecutor {
         context,
         expiresAt: Date.now() + 120_000,
       });
-      return `Confirmation required for ${action.id}. Preview: ${confirmationPreview.slice(0, 300) || "(no arguments)"}. Send !confirm in this chat within 2 minutes to proceed.`;
+      return `Confirmation required for ${action.id}. Preview: ${confirmationPreview.slice(0, 300) || "(no arguments)"}. Send the configured confirmation command in the control chat within 2 minutes to proceed.`;
     }
     return action.execute(context, args);
   }
