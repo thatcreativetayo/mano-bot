@@ -24,6 +24,10 @@ export type MemoryProposal = {
   kind: string; content: string; confidence: number;
   status: "pending" | "approved" | "rejected"; createdAt: Date; reviewedAt?: Date;
 };
+export type ResearchJob = {
+  id: string; prompt: string; sourceUrls: string[]; status: "pending" | "running" | "completed" | "failed" | "cancelled";
+  result?: string; error?: string; createdAt: Date; updatedAt: Date; completedAt?: Date;
+};
 type AuditRecord = { id: string; actor: "owner"; action: string; targetChatId?: string; summary: string; outcome: "success" | "pending" | "failed"; createdAt: Date };
 type TaskRecord = {
   id: string;
@@ -50,6 +54,7 @@ export class Store {
   private contacts: Collection<ContactRecord>;
   private proposals: Collection<MemoryProposal>;
   private audit: Collection<AuditRecord>;
+  private jobs: Collection<ResearchJob>;
 
   constructor(uri: string, databaseName: string) {
     this.client = new MongoClient(uri);
@@ -62,6 +67,7 @@ export class Store {
     this.contacts = database.collection<ContactRecord>("contacts");
     this.proposals = database.collection<MemoryProposal>("memory_proposals");
     this.audit = database.collection<AuditRecord>("action_audit");
+    this.jobs = database.collection<ResearchJob>("research_jobs");
   }
 
   async connect() {
@@ -76,6 +82,8 @@ export class Store {
       this.proposals.createIndex({ status: 1, scopeChatId: 1, createdAt: -1 }),
       this.proposals.createIndex({ id: 1 }, { unique: true }),
       this.audit.createIndex({ createdAt: -1 }),
+      this.jobs.createIndex({ status: 1, createdAt: 1 }),
+      this.jobs.createIndex({ id: 1 }, { unique: true }),
     ]);
   }
 
@@ -169,6 +177,30 @@ export class Store {
     await this.proposals.updateOne({ id, status: "pending" }, { $set: { status: decision === "approve" ? "approved" : "rejected", reviewedAt: new Date() } });
     return true;
   }
+
+  async createResearchJob(prompt: string, sourceUrls: string[]) {
+    const id = "r_" + randomUUID().slice(0, 12);
+    const now = new Date();
+    await this.jobs.insertOne({ id, prompt, sourceUrls: sourceUrls.slice(0, 5), status: "pending", createdAt: now, updatedAt: now });
+    return id;
+  }
+  async listResearchJobs(limit = 10) {
+    return this.jobs.find({}).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 20)).toArray();
+  }
+  async cancelResearchJob(id: string) {
+    const result = await this.jobs.updateOne({ id, status: { $in: ["pending", "running"] } }, { $set: { status: "cancelled", updatedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
+  async claimResearchJob() {
+    return this.jobs.findOneAndUpdate({ status: "pending" }, { $set: { status: "running", updatedAt: new Date() } }, { sort: { createdAt: 1 }, returnDocument: "after" });
+  }
+  async completeResearchJob(id: string, result: string) {
+    await this.jobs.updateOne({ id, status: "running" }, { $set: { status: "completed", result, updatedAt: new Date(), completedAt: new Date() } });
+  }
+  async failResearchJob(id: string, error: string) {
+    await this.jobs.updateOne({ id, status: "running" }, { $set: { status: "failed", error: error.slice(0, 1000), updatedAt: new Date(), completedAt: new Date() } });
+  }
+
   async recordAction(action: string, summary: string, targetChatId: string | undefined, outcome: AuditRecord["outcome"]) {
     await this.audit.insertOne({ id: randomUUID(), actor: "owner", action, summary: summary.slice(0, 1000), targetChatId, outcome, createdAt: new Date() });
   }
