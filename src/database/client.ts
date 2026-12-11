@@ -26,7 +26,7 @@ export type MemoryProposal = {
 };
 export type ResearchJob = {
   id: string; prompt: string; sourceUrls: string[]; status: "pending" | "running" | "completed" | "failed" | "cancelled";
-  result?: string; error?: string; createdAt: Date; updatedAt: Date; completedAt?: Date;
+  result?: string; error?: string; createdAt: Date; updatedAt: Date; completedAt?: Date; notifiedAt?: Date;
 };
 type AuditRecord = { id: string; actor: "owner"; action: string; targetChatId?: string; summary: string; outcome: "success" | "pending" | "failed"; createdAt: Date };
 type TaskRecord = {
@@ -191,6 +191,14 @@ export class Store {
     const result = await this.jobs.updateOne({ id, status: { $in: ["pending", "running"] } }, { $set: { status: "cancelled", updatedAt: new Date() } });
     return result.modifiedCount > 0;
   }
+
+  async pendingResearchNotifications() {
+    return this.jobs.find({ status: { $in: ["completed", "failed"] }, notifiedAt: { $exists: false } }).sort({ completedAt: 1 }).limit(10).toArray();
+  }
+  async markResearchJobNotified(id: string) {
+    await this.jobs.updateOne({ id, status: { $in: ["completed", "failed"] }, notifiedAt: { $exists: false } }, { $set: { notifiedAt: new Date() } });
+  }
+
   async claimResearchJob() {
     return this.jobs.findOneAndUpdate({ status: "pending" }, { $set: { status: "running", updatedAt: new Date() } }, { sort: { createdAt: 1 }, returnDocument: "after" });
   }
