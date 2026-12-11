@@ -22,6 +22,7 @@ export type CommandContext = {
 };
 const permissions = new PermissionService();
 const actionExecutor = new ActionExecutor();
+export function cancelPendingActions() { actionExecutor.cancelAll(); }
 
 async function requireGroupAdmin(ctx: CommandContext) {
   const chat = await ctx.client.getChatById(ctx.message.chatId);
