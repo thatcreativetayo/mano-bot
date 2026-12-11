@@ -178,8 +178,11 @@ export class Store {
     return this.getReplyPolicy(chatId);
   }
   async supersedePendingReplies(chatId: string) {
-    const result = await this.pendingReplies.updateMany({ chatId, status: "pending" }, { $set: { status: "cancelled", resolvedAt: new Date() } });
+    const result = await this.pendingReplies.updateMany({ chatId, status: { $in: ["pending", "sending"] } }, { $set: { status: "cancelled", resolvedAt: new Date() } });
     return result.modifiedCount;
+  }
+  async isPendingReplySending(id: string) {
+    return Boolean(await this.pendingReplies.findOne({ id, status: "sending" }, { projection: { id: 1 } }));
   }
   async createPendingReply(chatId: string, inboundMessageId: string, draft: string) {
     const id = "rp_" + randomUUID().slice(0, 12);
@@ -187,7 +190,7 @@ export class Store {
     return id;
   }
   async listPendingReplies(limit = 20) {
-    return this.pendingReplies.find({ status: "pending" }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
+    return this.pendingReplies.find({ status: "pending", createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) } }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
   }
   async getPendingReply(id: string) {
     return this.pendingReplies.findOne({ id, status: "pending", createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) } });
