@@ -2,6 +2,7 @@ import type { Env } from "../config/env.js";
 import type { Store } from "../database/client.js";
 import { ContextManager } from "./context.js";
 import { ToolRuntime } from "./tools.js";
+import type { ActionContext } from "../whatsapp/actions/types.js";
 
 type ProviderMessage = {
   role: "system" | "user" | "assistant" | "tool";
@@ -20,7 +21,7 @@ export class OpenRouter {
     this.tools = new ToolRuntime(store);
   }
 
-  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false): Promise<string> {
+  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext): Promise<string> {
     const turn = { chatId, isSelfChat, ownerInvoked };
     const context = await this.contexts.build(turn);
     const messages: ProviderMessage[] = [
@@ -76,7 +77,7 @@ export class OpenRouter {
             content: message.content ?? null,
             tool_calls: message.tool_calls,
           });
-          const results = await this.tools.execute(message.tool_calls, turn);
+          const results = await this.tools.execute(message.tool_calls, turn, actionContext);
           messages.push(...results);
           continue;
         }
