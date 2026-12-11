@@ -116,7 +116,7 @@ export class Store {
   }
   async setReplyPolicy(chatId: string, mode: "off" | "confirm", paused = false) {
     await this.replyPolicies.updateOne({ chatId }, { $set: { mode, paused, updatedAt: new Date() } }, { upsert: true });
-    if (mode === "off") await this.pendingReplies.updateMany({ chatId, status: "pending" }, { $set: { status: "cancelled", resolvedAt: new Date() } });
+    if (mode === "off") await this.pendingReplies.updateMany({ chatId, status: { $in: ["pending", "sending"] } }, { $set: { status: "cancelled", resolvedAt: new Date() } });
     return this.getReplyPolicy(chatId);
   }
   async createPendingReply(chatId: string, inboundMessageId: string, draft: string) {
