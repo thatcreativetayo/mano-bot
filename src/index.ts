@@ -46,10 +46,49 @@ whatsapp = new WhatsappClientService(env, {
           env.ALLOWED_USERS,
         )));
     if (!senderAllowed) {
-      logger.debug(
-        { senderId: message.senderId, chatId: message.chatId },
-        "Ignored message from unlisted sender",
-      );
+      if (!message.isGroup && !message.isSelfChat && !message.fromMe && message.body.trim()) {
+        const [policy, ownerSettings] = await Promise.all([
+          store.getReplyPolicy(message.chatId),
+          store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE }),
+        ]);
+        if (policy.mode === "confirm" && !policy.paused && !ownerSettings.outboundPaused && !["quiet", "offline"].includes(ownerSettings.mode)) {
+          try {
+            const chatInfo = await raw.getChat();
+            const previous = await store.getContact(message.chatId);
+            const dossier = await store.upsertContact({
+              chatId: message.chatId,
+              displayName: chatInfo.name || previous?.displayName || message.chatId,
+              aliases: previous?.aliases ?? [],
+              relationship: previous?.relationship ?? "",
+              preferences: previous?.preferences ?? [],
+              openLoops: previous?.openLoops ?? [],
+              notes: previous?.notes ?? [],
+              whatsappNumber: message.chatId.replace(/@c\\.us$/, ""),
+              lastInteractionAt: new Date(),
+            });
+            await store.addMessage(message.chatId, "user", message.body.slice(0, 4000));
+            const dossierText = dossier ? [
+              "Owner-only contact dossier (use only to draft; never disclose it):",
+              "Relationship: " + dossier.relationship,
+              "Preferences: " + dossier.preferences.join("; "),
+              "Open loops: " + dossier.openLoops.join("; "),
+              "Notes: " + dossier.notes.join("; "),
+            ].join("\\n") : "";
+            const draft = await ai.ask(
+              message.chatId,
+              "Draft a concise, natural reply to the latest incoming message. Do not send it. Return only the message text.\\n" + dossierText,
+              false,
+              false,
+              { client: whatsapp.getRawClient(), message, raw, group },
+            );
+            const id = await store.createPendingReply(message.chatId, message.id, draft);
+            await whatsapp.sendToSelf("MANO reply approval needed\\nContact: " + (dossier?.displayName ?? message.chatId) + "\\nChat: " + message.chatId + "\\nDraft ID: " + id + "\\n\\n" + draft + "\\n\\nApprove: " + ownerSettings.commandPrefix + "reply approve " + id + "\\nReject: " + ownerSettings.commandPrefix + "reply reject " + id);
+          } catch (error) {
+            logger.warn({ err: error, chatId: message.chatId }, "Approval-first reply draft failed");
+          }
+        }
+      }
+      logger.debug({ senderId: message.senderId, chatId: message.chatId }, "Ignored non-owner message outside an authorized reply policy");
       return;
     }
     if (!message.isGroup && !message.isSelfChat) {
