@@ -140,7 +140,16 @@ whatsapp = new WhatsappClientService(env, {
     if (!invoked) return;
     const reply = async (text: string, options?: { mentions?: string[] }) => {
       if (settings.outboundPaused && !controlCommand) return;
-      if (message.fromMe && !message.isSelfChat) return whatsapp.sendToSelf(text.slice(0, 4000));
+      if (message.fromMe && !message.isSelfChat) {
+        if (message.isGroup) {
+          const groupSettings = await store.getGroupSettings(message.chatId);
+          if (groupSettings.mode === "on_mention" && text.length <= 500 && !settings.outboundPaused && !["quiet", "offline"].includes(settings.mode)) {
+            return whatsapp.reply(raw, text, options);
+          }
+        }
+        await whatsapp.sendToSelf(text.slice(0, 4000));
+        return;
+      }
       return whatsapp.reply(raw, text.slice(0, 4000), options);
     };
     const resolveChat = async (query: string) => {
