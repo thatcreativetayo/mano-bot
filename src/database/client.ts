@@ -27,7 +27,7 @@ export type ContactRecord = {
 export type MemoryProposal = {
   id: string; scopeChatId: string | null; sourceChatId: string; sourceMessageId?: string;
   kind: string; content: string; confidence: number;
-  status: "pending" | "approved" | "rejected"; createdAt: Date; reviewedAt?: Date;
+  status: "pending" | "reviewing" | "approved" | "rejected"; createdAt: Date; reviewedAt?: Date;
 };
 export type ReplyPolicy = { chatId: string; mode: "off" | "confirm"; paused: boolean; updatedAt: Date };
 export type WatchPolicy = { chatId: string; enabled: boolean; updatedAt: Date };
@@ -339,11 +339,20 @@ export class Store {
   async getMemoryProposal(id: string) { return this.proposals.findOne({ id, status: "pending" }); }
 
   async reviewMemoryProposal(id: string, decision: "approve" | "reject", embedding?: number[], embeddingModel?: string) {
-    const proposal = await this.proposals.findOne({ id, status: "pending" });
+    const proposal = await this.proposals.findOneAndUpdate(
+      { id, status: "pending" },
+      { $set: { status: "reviewing" } },
+      { returnDocument: "after" },
+    );
     if (!proposal) return false;
-    if (decision === "approve") await this.remember(proposal.content, proposal.kind, proposal.scopeChatId, proposal.sourceChatId, proposal.sourceMessageId, embedding, embeddingModel);
-    await this.proposals.updateOne({ id, status: "pending" }, { $set: { status: decision === "approve" ? "approved" : "rejected", reviewedAt: new Date() } });
-    return true;
+    try {
+      if (decision === "approve") await this.remember(proposal.content, proposal.kind, proposal.scopeChatId, proposal.sourceChatId, proposal.sourceMessageId, embedding, embeddingModel);
+      await this.proposals.updateOne({ id, status: "reviewing" }, { $set: { status: decision === "approve" ? "approved" : "rejected", reviewedAt: new Date() } });
+      return true;
+    } catch (error) {
+      await this.proposals.updateOne({ id, status: "reviewing" }, { $set: { status: "pending" } });
+      throw error;
+    }
   }
 
   async createResearchJob(prompt: string, sourceUrls: string[]) {
