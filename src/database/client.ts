@@ -195,7 +195,8 @@ export class Store {
     return this.jobs.findOneAndUpdate({ status: "pending" }, { $set: { status: "running", updatedAt: new Date() } }, { sort: { createdAt: 1 }, returnDocument: "after" });
   }
   async completeResearchJob(id: string, result: string) {
-    await this.jobs.updateOne({ id, status: "running" }, { $set: { status: "completed", result, updatedAt: new Date(), completedAt: new Date() } });
+    const updated = await this.jobs.updateOne({ id, status: "running" }, { $set: { status: "completed", result, updatedAt: new Date(), completedAt: new Date() } });
+    return updated.modifiedCount > 0;
   }
   async failResearchJob(id: string, error: string) {
     await this.jobs.updateOne({ id, status: "running" }, { $set: { status: "failed", error: error.slice(0, 1000), updatedAt: new Date(), completedAt: new Date() } });
