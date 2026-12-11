@@ -135,6 +135,10 @@ export class Store {
     if (mode === "off") await this.pendingReplies.updateMany({ chatId, status: { $in: ["pending", "sending"] } }, { $set: { status: "cancelled", resolvedAt: new Date() } });
     return this.getReplyPolicy(chatId);
   }
+  async supersedePendingReplies(chatId: string) {
+    const result = await this.pendingReplies.updateMany({ chatId, status: "pending" }, { $set: { status: "cancelled", resolvedAt: new Date() } });
+    return result.modifiedCount;
+  }
   async createPendingReply(chatId: string, inboundMessageId: string, draft: string) {
     const id = "rp_" + randomUUID().slice(0, 12);
     await this.pendingReplies.insertOne({ id, chatId, inboundMessageId, draft: draft.slice(0, 3500), status: "pending", createdAt: new Date() });
