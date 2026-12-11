@@ -92,6 +92,7 @@ whatsapp = new WhatsappClientService(env, {
               false,
               { client: whatsapp.getRawClient(), message, raw, group },
             );
+            await store.supersedePendingReplies(message.chatId);
             const id = await store.createPendingReply(message.chatId, message.id, draft);
             await whatsapp.sendToSelf("MANO reply approval needed\nContact: " + (dossier?.displayName ?? message.chatId) + "\nChat: " + message.chatId + "\nDraft ID: " + id + "\n\n" + draft + "\n\nApprove: " + ownerSettings.commandPrefix + "reply approve " + id + "\nReject: " + ownerSettings.commandPrefix + "reply reject " + id);
           } catch (error) {
