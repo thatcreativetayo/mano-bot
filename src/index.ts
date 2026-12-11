@@ -174,6 +174,15 @@ whatsapp = new WhatsappClientService(env, {
         const chats = await whatsapp.getRawClient().getChats();
         const target = chats.find((chat) => chat.id._serialized === pending.chatId && !chat.isGroup);
         if (!target) { await store.resetPendingReply(id); await reply("Cannot send: the exact DM target is no longer available in the linked WhatsApp session."); return; }
+        const [finalSettings, finalPolicy] = await Promise.all([
+          store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE }),
+          store.getReplyPolicy(pending.chatId),
+        ]);
+        if (finalSettings.outboundPaused || ["quiet", "offline"].includes(finalSettings.mode) || finalPolicy.mode !== "confirm" || finalPolicy.paused) {
+          await store.resetPendingReply(id);
+          await reply("Cannot send: the global or conversation policy changed before delivery.");
+          return;
+        }
         try {
           await whatsapp.getRawClient().sendMessage(pending.chatId, pending.draft);
         } catch (error) {
