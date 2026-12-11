@@ -103,7 +103,7 @@ export async function executeAgentAction(
     );
     if (!result.allowed) throw new Error(result.reason ?? "Group administrator permission was denied.");
   };
-  return actionExecutor.execute(action, actionContext, args, authorize, context.message.chatId, targetChatId ? "Target: " + targetChatId + "; " + args : args, true);
+  return actionExecutor.execute(action, actionContext, args, authorize, context.message.chatId, targetChatId ? "Target: " + targetChatId + "; " + args : args, action.risk !== "read");
 }
 
 export async function executeCommand(
