@@ -4,9 +4,12 @@ import { ContextManager } from "./context.js";
 import { ToolRuntime } from "./tools.js";
 import type { ActionContext } from "../whatsapp/actions/types.js";
 
+type MediaInput = { mimetype: string; data: string };
+type UserContent = string | Array<{ type: "text"; text: string } | { type: "image_url"; image_url: { url: string } }>;
+
 type ProviderMessage = {
   role: "system" | "user" | "assistant" | "tool";
-  content: string | null;
+  content: UserContent | null;
   tool_calls?: Array<{ id: string; type: "function"; function: { name: string; arguments: string } }>;
   tool_call_id?: string;
   name?: string;
@@ -21,15 +24,18 @@ export class OpenRouter {
     this.tools = new ToolRuntime(store);
   }
 
-  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext): Promise<string> {
+  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext, media?: MediaInput): Promise<string> {
     const turn = { chatId, isSelfChat, ownerInvoked, messageId: actionContext?.message.id };
     const context = await this.contexts.build(turn);
     const messages: ProviderMessage[] = [
       { role: "system", content: context.system },
       ...context.history.map((item) => ({ role: item.role, content: item.content }) as ProviderMessage),
-      { role: "user", content: prompt },
+      { role: "user", content: media ? [
+        { type: "text", text: prompt || "Please inspect this image. Describe relevant contents and read visible text where possible." },
+        { type: "image_url", image_url: { url: "data:" + media.mimetype + ";base64," + media.data } },
+      ] : prompt },
     ];
-    await this.store.addMessage(chatId, "user", prompt);
+    await this.store.addMessage(chatId, "user", prompt + (media ? "\n[Image attachment: " + media.mimetype + "]" : ""));
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60_000);
