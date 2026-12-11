@@ -84,6 +84,7 @@ export class ToolRuntime {
             break;
           }
           case "memory_remember": {
+            if (!turn.ownerInvoked) throw new Error("Only the owner can change saved memory.");
             const text = requiredString(args, "content");
             const kind = requiredString(args, "kind", 30);
             if (!["profile","preference","relationship","decision","instruction","episode","note"].includes(kind)) throw new Error("Unsupported memory kind.");
@@ -92,12 +93,14 @@ export class ToolRuntime {
             break;
           }
           case "memory_forget": {
+            if (!turn.ownerInvoked) throw new Error("Only the owner can forget saved memory.");
             const query = requiredString(args, "query", 500);
             const deleted = await this.store.forgetMemories(query, turn.chatId, turn.isSelfChat);
             content = deleted ? `Forgot ${deleted} matching memory record(s).` : "No matching memory found.";
             break;
           }
           case "task_create": {
+            if (!turn.ownerInvoked) throw new Error("Only the owner can create tasks.");
             const title = requiredString(args, "title", 300);
             const dueAt = args.dueAt;
             if (dueAt !== null && (typeof dueAt !== "string" || Number.isNaN(Date.parse(dueAt)))) throw new Error("dueAt must be a valid ISO-8601 timestamp or null.");
@@ -107,11 +110,13 @@ export class ToolRuntime {
             break;
           }
           case "task_list": {
+            if (!turn.ownerInvoked) throw new Error("Only the owner can access the private task list.");
             const tasks = await this.store.listTasks(20);
             content = tasks.length ? JSON.stringify(tasks.map(({id,title,dueAt,status}) => ({id,title,dueAt,status}))) : "No open tasks.";
             break;
           }
           case "task_complete": {
+            if (!turn.ownerInvoked) throw new Error("Only the owner can complete tasks.");
             const id = requiredString(args, "taskId", 100);
             content = await this.store.completeTask(id) ? `Completed task ${id}.` : "Task not found or already completed.";
             break;
