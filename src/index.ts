@@ -102,7 +102,15 @@ whatsapp = new WhatsappClientService(env, {
     if (prompt || (message.isSelfChat && message.hasMedia)) {
       let image: { mimetype: string; data: string } | undefined;
       const viewOnce = (raw as typeof raw & { isViewOnce?: boolean }).isViewOnce;
-      if (message.isSelfChat && message.hasMedia && raw.type === "image" && !viewOnce) {
+      if (viewOnce) {
+        await reply("I do not access or process view-once media.");
+        return;
+      }
+      if (message.isSelfChat && message.hasMedia && raw.type !== "image") {
+        await reply("I can currently inspect images only. Document, audio, and video processing are not wired up yet.");
+        return;
+      }
+      if (message.isSelfChat && message.hasMedia && raw.type === "image") {
         const downloaded = await raw.downloadMedia();
         if (downloaded?.mimetype.startsWith("image/") && downloaded.data.length <= 6_000_000) {
           image = { mimetype: downloaded.mimetype, data: downloaded.data };
