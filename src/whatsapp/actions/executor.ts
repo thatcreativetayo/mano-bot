@@ -33,7 +33,7 @@ export class ActionExecutor {
 
   async confirm(
     context: ActionContext,
-    authorize: (action: Action) => Promise<void>,
+    authorize: (action: Action, context: ActionContext) => Promise<void>,
   ) {
     const pending = this.pending.get(context.message.chatId);
     if (!pending || pending.expiresAt < Date.now()) {
@@ -41,7 +41,7 @@ export class ActionExecutor {
       throw new Error("There is no active confirmation for this chat.");
     }
     this.pending.delete(context.message.chatId);
-    await authorize(pending.action);
+    await authorize(pending.action, pending.context);
     return pending.action.execute(pending.context, pending.args);
   }
 }
