@@ -12,6 +12,31 @@ const tools = [
   {
     type: "function",
     function: {
+      name: "research_job_create",
+      description: "Start a durable background research job using public URLs explicitly supplied by the owner. The result is delivered to private self-chat when complete. Do not invent URLs or claim live web search.",
+      parameters: { type: "object", properties: { prompt: { type: "string" }, sourceUrls: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5 } }, required: ["prompt", "sourceUrls"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "research_job_list",
+      description: "List recent background research jobs and their status.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "research_job_cancel",
+      description: "Cancel a pending or running background research job by exact job ID.",
+      parameters: { type: "object", properties: { jobId: { type: "string" } }, required: ["jobId"], additionalProperties: false },
+    },
+  },
+
+  {
+    type: "function",
+    function: {
       name: "memory_propose",
       description: "Queue a high-confidence, durable fact from the current conversation for owner review. Do this conservatively for stable preferences, decisions, relationship facts, and standing instructions; never infer sensitive traits. Do not save it directly.",
       parameters: { type: "object", properties: { content: { type: "string" }, kind: { type: "string", enum: ["profile", "preference", "relationship", "decision", "instruction", "episode", "note"] }, confidence: { type: "number" } }, required: ["content", "kind", "confidence"], additionalProperties: false },
@@ -220,6 +245,28 @@ export class ToolRuntime {
             if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("The action audit is private to self-chat.");
             const records = await this.store.recentActions(15);
             content = records.length ? JSON.stringify(records) : "No audited actions yet.";
+            break;
+          }
+
+          case "research_job_create": {
+            if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Background research jobs can only be started in private self-chat.");
+            const prompt = requiredString(args, "prompt", 1000);
+            if (!Array.isArray(args.sourceUrls) || args.sourceUrls.length < 1 || args.sourceUrls.length > 5 || args.sourceUrls.some((url) => typeof url !== "string" || url.length > 2048)) throw new Error("Provide between one and five public source URLs.");
+            const urls = args.sourceUrls as string[];
+            const id = await this.store.createResearchJob(prompt, urls);
+            content = "Research job " + id + " queued. I will deliver the result to this self-chat when it finishes.";
+            break;
+          }
+          case "research_job_list": {
+            if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Research jobs are private to self-chat.");
+            const jobs = await this.store.listResearchJobs(15);
+            content = jobs.length ? JSON.stringify(jobs.map(({id,prompt,status,sourceUrls,createdAt,completedAt,error}) => ({id,prompt,status,sourceCount:sourceUrls.length,createdAt,completedAt,error}))) : "No research jobs yet.";
+            break;
+          }
+          case "research_job_cancel": {
+            if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Research jobs are private to self-chat.");
+            const id = requiredString(args, "jobId", 100);
+            content = await this.store.cancelResearchJob(id) ? "Cancellation requested for " + id + "." : "Job not found or already finished.";
             break;
           }
           case "task_create": {
