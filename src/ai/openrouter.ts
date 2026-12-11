@@ -2,6 +2,7 @@ import type { Env } from "../config/env.js";
 import type { Store } from "../database/client.js";
 import { ContextManager } from "./context.js";
 import { ToolRuntime } from "./tools.js";
+import { embedText } from "./embeddings.js";
 import type { ActionContext } from "../whatsapp/actions/types.js";
 
 type MediaInput = { mimetype: string; data: string };
@@ -26,7 +27,9 @@ export class OpenRouter {
 
   async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext, media?: MediaInput): Promise<string> {
     const turn = { chatId, isSelfChat, ownerInvoked, messageId: actionContext?.message.id, query: prompt };
-    const context = await this.contexts.build(turn);
+    let queryEmbedding: number[] | undefined;
+    try { queryEmbedding = await embedText(this.env, prompt); } catch { /* lexical retrieval remains available when embeddings are unavailable */ }
+    const context = await this.contexts.build(turn, queryEmbedding, this.env.OPENROUTER_EMBEDDING_MODEL);
     const messages: ProviderMessage[] = [
       { role: "system", content: context.system },
       ...context.history.map((item) => ({ role: item.role, content: item.content }) as ProviderMessage),
