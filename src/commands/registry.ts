@@ -44,19 +44,53 @@ async function authorizeAction(ctx: CommandContext, action: Action) {
   }
 }
 
-export async function executeAgentAction(actionId: string, args: string, context: ActionContext): Promise<string> {
+export async function executeAgentAction(
+  actionId: string,
+  args: string,
+  context: ActionContext,
+  targetChatId?: string,
+): Promise<string> {
   const [namespace, name] = actionId.split(".");
   if (!namespace || !name) throw new Error("Action ID must be a registered namespace.action pair.");
   const action = findAction(namespace, name);
   if (!action) throw new Error("Unknown WhatsApp action: " + actionId);
+
+  let actionContext = context;
+  if (targetChatId) {
+    const target = await context.client.getChatById(targetChatId);
+    let group: GroupInfo | undefined;
+    if (target.isGroup) {
+      const metadata = target as import("whatsapp-web.js").GroupChat;
+      group = {
+        name: metadata.name,
+        participantIds: metadata.participants.map((p) => p.id._serialized),
+        adminIds: metadata.participants.filter((p) => p.isAdmin || p.isSuperAdmin).map((p) => p.id._serialized),
+        size: metadata.participants.length,
+      };
+    }
+    actionContext = {
+      ...context,
+      message: { ...context.message, chatId: targetChatId, isGroup: target.isGroup },
+      group,
+    };
+  }
+
+  if (action.namespace === "group" && !actionContext.message.isGroup) {
+    throw new Error("Group actions require targetChatId for a WhatsApp group.");
+  }
+
   const authorize = async () => {
     if (action.namespace !== "group" || action.risk === "read") return;
-    const chat = await context.client.getChatById(context.message.chatId);
+    const chat = await actionContext.client.getChatById(actionContext.message.chatId);
     if (!chat.isGroup) throw new Error("Group actions can only run inside a group.");
-    const result = await permissions.groupPermission(context.client, chat as import("whatsapp-web.js").GroupChat, context.message.senderId);
+    const result = await permissions.groupPermission(
+      actionContext.client,
+      chat as import("whatsapp-web.js").GroupChat,
+      actionContext.message.senderId,
+    );
     if (!result.allowed) throw new Error(result.reason ?? "Group administrator permission was denied.");
   };
-  return actionExecutor.execute(action, context, args, authorize);
+  return actionExecutor.execute(action, actionContext, args, authorize);
 }
 
 export async function executeCommand(
