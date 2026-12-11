@@ -15,6 +15,16 @@ export type MemoryRecord = {
   createdAt: Date;
   updatedAt: Date;
 };
+export type ContactRecord = {
+  chatId: string; displayName: string; aliases: string[]; relationship: string;
+  preferences: string[]; openLoops: string[]; notes: string[]; updatedAt: Date;
+};
+export type MemoryProposal = {
+  id: string; scopeChatId: string | null; sourceChatId: string; sourceMessageId?: string;
+  kind: string; content: string; confidence: number;
+  status: "pending" | "approved" | "rejected"; createdAt: Date; reviewedAt?: Date;
+};
+type AuditRecord = { id: string; actor: "owner"; action: string; targetChatId?: string; summary: string; outcome: "success" | "pending" | "failed"; createdAt: Date };
 type TaskRecord = {
   id: string;
   title: string;
@@ -37,6 +47,9 @@ export class Store {
   private usage: Collection<{ event: string; createdAt: Date }>;
   private memories: Collection<MemoryRecord>;
   private tasks: Collection<TaskRecord>;
+  private contacts: Collection<ContactRecord>;
+  private proposals: Collection<MemoryProposal>;
+  private audit: Collection<AuditRecord>;
 
   constructor(uri: string, databaseName: string) {
     this.client = new MongoClient(uri);
@@ -46,6 +59,9 @@ export class Store {
     this.usage = database.collection("usage_stats");
     this.memories = database.collection<MemoryRecord>("memories");
     this.tasks = database.collection<TaskRecord>("tasks");
+    this.contacts = database.collection<ContactRecord>("contacts");
+    this.proposals = database.collection<MemoryProposal>("memory_proposals");
+    this.audit = database.collection<AuditRecord>("action_audit");
   }
 
   async connect() {
@@ -56,6 +72,10 @@ export class Store {
       this.memories.createIndex({ scopeChatId: 1, createdAt: -1 }),
       this.tasks.createIndex({ status: 1, dueAt: 1 }),
       this.tasks.createIndex({ id: 1 }, { unique: true }),
+      this.contacts.createIndex({ chatId: 1 }, { unique: true }),
+      this.proposals.createIndex({ status: 1, scopeChatId: 1, createdAt: -1 }),
+      this.proposals.createIndex({ id: 1 }, { unique: true }),
+      this.audit.createIndex({ createdAt: -1 }),
     ]);
   }
 
@@ -109,6 +129,42 @@ export class Store {
       $or: terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } })),
     });
     return result.deletedCount;
+  }
+
+
+  async upsertContact(input: Omit<ContactRecord, "updatedAt">) {
+    await this.contacts.updateOne({ chatId: input.chatId }, { $set: { ...input, updatedAt: new Date() } }, { upsert: true });
+    return this.contacts.findOne({ chatId: input.chatId });
+  }
+  async getContact(chatId: string) { return this.contacts.findOne({ chatId }); }
+  async searchContacts(query: string, limit = 10) {
+    const terms = query.trim().split(/\\s+/).filter(Boolean).slice(0, 6);
+    if (!terms.length) return [];
+    return this.contacts.find({ $or: terms.flatMap((term) => {
+      const pattern = { $regex: escapeRegex(term), $options: "i" };
+      return [{ displayName: pattern }, { aliases: pattern }, { relationship: pattern }, { notes: pattern }];
+    }) }).sort({ updatedAt: -1 }).limit(Math.min(Math.max(limit, 1), 20)).toArray();
+  }
+  async proposeMemory(content: string, kind: string, scopeChatId: string | null, sourceChatId: string, sourceMessageId?: string, confidence = 0.65) {
+    const id = "mp_" + randomUUID().slice(0, 12);
+    await this.proposals.insertOne({ id, content, kind, scopeChatId, sourceChatId, sourceMessageId, confidence: Math.max(0, Math.min(1, confidence)), status: "pending", createdAt: new Date() });
+    return id;
+  }
+  async listMemoryProposals(isSelfChat: boolean, chatId: string, limit = 20) {
+    return this.proposals.find({ status: "pending", ...(isSelfChat ? {} : { scopeChatId: chatId }) }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
+  }
+  async reviewMemoryProposal(id: string, decision: "approve" | "reject") {
+    const proposal = await this.proposals.findOne({ id, status: "pending" });
+    if (!proposal) return false;
+    if (decision === "approve") await this.remember(proposal.content, proposal.kind, proposal.scopeChatId, proposal.sourceChatId, proposal.sourceMessageId);
+    await this.proposals.updateOne({ id, status: "pending" }, { $set: { status: decision === "approve" ? "approved" : "rejected", reviewedAt: new Date() } });
+    return true;
+  }
+  async recordAction(action: string, summary: string, targetChatId: string | undefined, outcome: AuditRecord["outcome"]) {
+    await this.audit.insertOne({ id: randomUUID(), actor: "owner", action, summary: summary.slice(0, 1000), targetChatId, outcome, createdAt: new Date() });
+  }
+  async recentActions(limit = 10) {
+    return this.audit.find({}).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
   }
 
   async createTask(title: string, dueAt: Date | null, notes: string, sourceChatId: string) {
