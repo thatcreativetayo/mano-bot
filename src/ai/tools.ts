@@ -3,11 +3,20 @@ import type { TurnContext } from "./context.js";
 import type { ActionContext } from "../whatsapp/actions/types.js";
 import { namespaceActions } from "../whatsapp/actions/registry.js";
 import { executeAgentAction } from "../commands/registry.js";
+import { fetchPublicUrl } from "./url-fetch.js";
 
 type ToolCall = { id: string; function: { name: string; arguments: string } };
 type ToolResult = { tool_call_id: string; role: "tool"; name: string; content: string };
 
 const tools = [
+  {
+    type: "function",
+    function: {
+      name: "url_fetch",
+      description: "Fetch and extract readable text from a public HTTP or HTTPS URL supplied by the owner. Never use for local or internal services.",
+      parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"], additionalProperties: false },
+    },
+  },
   {
     type: "function",
     function: {
@@ -80,6 +89,11 @@ export class ToolRuntime {
       try {
         const args = parseArgs(call.function.arguments);
         switch (call.function.name) {
+          case "url_fetch": {
+            if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("URL fetching is available only in the owner’s private self-chat.");
+            content = await fetchPublicUrl(requiredString(args, "url", 2048));
+            break;
+          }
           case "whatsapp_action": {
             if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("WhatsApp actions are available only from the owner’s private self-chat.");
             if (!actionContext) throw new Error("WhatsApp action context is unavailable for this turn.");
