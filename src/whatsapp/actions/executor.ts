@@ -10,6 +10,10 @@ type PendingAction = {
 export class ActionExecutor {
   private pending = new Map<string, PendingAction>();
 
+  cancelAll() {
+    this.pending.clear();
+  }
+
   async execute(
     action: Action,
     context: ActionContext,
