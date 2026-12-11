@@ -10,6 +10,7 @@ import { createServer } from "./server/app.js";
 import { logger } from "./utils/logger.js";
 import { ReminderScheduler } from "./services/reminders.js";
 import { ResearchScheduler } from "./services/research.js";
+import { transcribeAudio } from "./ai/transcribe.js";
 
 const env = loadEnv(),
   startedAt = Date.now(),
@@ -161,7 +162,7 @@ whatsapp = new WhatsappClientService(env, {
       }
       return;
     }
-    const prompt = message.isGroup
+    let prompt = message.isGroup
       ? message.body.replace(
           new RegExp(
             `^(${env.BOT_TRIGGERS.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})[,,:]?\\s*`,
@@ -177,8 +178,21 @@ whatsapp = new WhatsappClientService(env, {
         await reply("I do not access or process view-once media.");
         return;
       }
-      if (message.isSelfChat && message.hasMedia && raw.type !== "image") {
-        await reply("I can currently inspect images only. Document, audio, and video processing are not wired up yet.");
+      if (message.isSelfChat && message.hasMedia && ["ptt", "audio"].includes(raw.type)) {
+        const downloaded = await raw.downloadMedia();
+        if (!downloaded?.mimetype.startsWith("audio/") || downloaded.data.length > 12_000_000) {
+          await reply("That audio attachment is unsupported or too large to transcribe.");
+          return;
+        }
+        try {
+          const transcript = await transcribeAudio(env, downloaded.mimetype, downloaded.data);
+          prompt = "The owner sent a voice note. Transcript follows:\n" + transcript + "\n\nRespond helpfully to the spoken request. If the owner asked for transcription only, return the transcript cleanly.";
+        } catch (error) {
+          await reply(error instanceof Error ? error.message : "Audio transcription failed.");
+          return;
+        }
+      } else if (message.isSelfChat && message.hasMedia && raw.type !== "image") {
+        await reply("I can inspect images and, when configured, transcribe audio. Document and video processing are not wired up yet.");
         return;
       }
       if (message.isSelfChat && message.hasMedia && raw.type === "image") {
