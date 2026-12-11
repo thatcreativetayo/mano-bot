@@ -13,6 +13,8 @@ export type MemoryRecord = {
   kind: string;
   content: string;
   confidence: number;
+  embedding?: number[];
+  embeddingModel?: string;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -42,6 +44,12 @@ type TaskRecord = {
   remindedAt?: Date;
   recurrence?: "daily" | "weekly" | "weekdays";
 };
+
+function cosineSimilarity(a: number[], b: number[]) {
+  let dot = 0, normA = 0, normB = 0;
+  for (let i = 0; i < a.length; i++) { dot += a[i] * b[i]; normA += a[i] * a[i]; normB += b[i] * b[i]; }
+  return normA && normB ? dot / (Math.sqrt(normA) * Math.sqrt(normB)) : 0;
+}
 
 const escapeRegex = (value: string) =>
   value.split("").map((char) => "\\^$.*+?()[]{}|".includes(char) ? "\\" + char : char).join("");
@@ -129,14 +137,14 @@ export class Store {
     await this.usage.insertOne({ event, createdAt: new Date() });
   }
 
-  async remember(content: string, kind: string, scopeChatId: string | null, sourceChatId: string, sourceMessageId?: string) {
+  async remember(content: string, kind: string, scopeChatId: string | null, sourceChatId: string, sourceMessageId?: string, embedding?: number[], embeddingModel?: string) {
     const id = randomUUID();
     const now = new Date();
-    await this.memories.insertOne({ id, scopeChatId, sourceChatId, sourceMessageId, kind, content, confidence: 1, createdAt: now, updatedAt: now });
+    await this.memories.insertOne({ id, scopeChatId, sourceChatId, sourceMessageId, kind, content, confidence: 1, embedding, embeddingModel, createdAt: now, updatedAt: now });
     return id;
   }
 
-  async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10): Promise<MemoryRecord[]> {
+  async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10, queryEmbedding?: number[], embeddingModel?: string): Promise<MemoryRecord[]> {
     const terms = query.toLowerCase().trim().split(/\\s+/).filter((term) => term.length > 1).slice(0, 12);
     const filter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
     if (terms.length) filter.$or = terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } }));
@@ -149,7 +157,11 @@ export class Store {
       const recencyDays = Math.max(0, (Date.now() - memory.updatedAt.getTime()) / 86_400_000);
       const recency = 1 / (1 + recencyDays / 45);
       const phraseBoost = phrase.length > 3 && value.includes(phrase) ? 2 : 0;
-      return { memory, score: matches / terms.length * 5 + phraseBoost + recency * 0.35 + memory.confidence * 0.15 };
+      const lexical = matches / terms.length * 5 + phraseBoost;
+      const vector = queryEmbedding && embeddingModel && memory.embeddingModel === embeddingModel && memory.embedding?.length === queryEmbedding.length
+        ? cosineSimilarity(queryEmbedding, memory.embedding)
+        : 0;
+      return { memory, score: lexical + Math.max(0, vector) * 4 + recency * 0.35 + memory.confidence * 0.15 };
     }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
     return ranked.slice(0, Math.min(Math.max(limit, 1), 25)).map((item) => item.memory);
   }
@@ -187,10 +199,10 @@ export class Store {
   async listMemoryProposals(isSelfChat: boolean, chatId: string, limit = 20) {
     return this.proposals.find({ status: "pending", ...(isSelfChat ? {} : { scopeChatId: chatId }) }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
   }
-  async reviewMemoryProposal(id: string, decision: "approve" | "reject") {
+  async reviewMemoryProposal(id: string, decision: "approve" | "reject", embedding?: number[], embeddingModel?: string) {
     const proposal = await this.proposals.findOne({ id, status: "pending" });
     if (!proposal) return false;
-    if (decision === "approve") await this.remember(proposal.content, proposal.kind, proposal.scopeChatId, proposal.sourceChatId, proposal.sourceMessageId);
+    if (decision === "approve") await this.remember(proposal.content, proposal.kind, proposal.scopeChatId, proposal.sourceChatId, proposal.sourceMessageId, embedding, embeddingModel);
     await this.proposals.updateOne({ id, status: "pending" }, { $set: { status: decision === "approve" ? "approved" : "rejected", reviewedAt: new Date() } });
     return true;
   }
