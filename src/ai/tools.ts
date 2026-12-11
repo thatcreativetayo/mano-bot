@@ -9,7 +9,7 @@ const tools = [
     type: "function",
     function: {
       name: "memory_search",
-      description: "Search the owner's saved memories. In shared chats, results are restricted to that chat and global owner memories.",
+      description: "Search the owner's saved memories. In shared chats, results are restricted to that chat only.",
       parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
     },
   },
