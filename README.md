@@ -1,0 +1,43 @@
+# MANO
+
+A local WhatsApp AI assistant using `whatsapp-web.js`, `LocalAuth`, MongoDB, Fastify, and OpenRouter. It is an unofficial WhatsApp Web integration; use it only with an account you control and be mindful of WhatsApp's terms.
+
+## Setup
+
+1. Install Node.js 22+ and pnpm.
+2. Start MongoDB, then copy `.env.example` to `.env` and set `OPENROUTER_API_KEY`. To let another WhatsApp number invoke MANO in groups, set `ALLOWED_USERS` to a comma-separated list of international numbers (for example `2348037077238`); optionally restrict them to specific groups with `ALLOWED_GROUPS`.
+3. Install and run:
+
+   ```sh
+   pnpm install
+   pnpm dev
+   ```
+
+4. Scan the terminal QR code from WhatsApp's **Linked devices** screen. Authentication is persisted in `WHATSAPP_SESSION_DIR`, so future starts restore the session automatically.
+
+The default OpenRouter model is `nvidia/nemotron-3.5-super-vl:free` (NVIDIA Nemotron 3.5 Super VL free endpoint). Change `OPENROUTER_MODEL` if needed. The local health check is available at `http://127.0.0.1:3000/health`.
+
+## Commands
+
+`!help`, `!ping`, `!info`, `!ai <question>`, `!ask <question>`, `!model`, `!clear`, `!status`, `!summarize`, and `!translate <language> <text>` work in DMs and groups. Group-only commands: `!group`, `!members`, `!admins`, `!rules`, `!setrules <text>`, and `!everyone [message]`.
+
+MANO is owner-controlled by default: the linked account is always allowed. To let another WhatsApp number invoke MANO in groups, add it to `ALLOWED_USERS` as a comma-separated international number (for example `2348037077238`); only add people you trust with the command surface, because replies are still sent from the linked account. Additional numbers are group-only; DMs remain owner-only. To restrict them to specific groups, set `ALLOWED_GROUPS` to a comma-separated list of group IDs (run `!group info` in the group to see its ID); leave it empty to allow any group the linked account is in. In **Message yourself**, natural-language requests work directly. In DMs and groups, use a command such as `!ask ...`, an @mention, a reply to a MANO message, or a configured wake word such as `mano, ...`; its reply is visible in that same chat. Plain messages from other people, the bot's generated replies, and duplicate events are ignored.
+
+Group administration commands still require the sending account to be a WhatsApp group administrator. The linked MANO account must also be a group administrator for WhatsApp to accept changes such as renaming the group or removing a participant.
+
+Use `!help <namespace>` for a namespace-specific list, `!capabilities [namespace]` for registered action IDs, and `!search <terms>` to find commands. Current namespaces include `group`, `chat`, `msg`, `media`, `poll`, `contact`, `label`, `status`, `presence`, `settings`, `call`, and `event`. Sensitive and destructive actions queue a confirmation; send `!confirm` in the same chat within two minutes.
+
+### Administrator diagnostics
+
+Run this from the linked account in the affected group:
+
+```text
+!debug permissions
+```
+
+It reports identity resolution, current participant/admin status, group-owner status, linked-account permissions, and the safe reason for any denial. Sensitive and destructive registry actions require `!confirm` in the same chat within two minutes.
+
+## Operations
+
+`pnpm typecheck`, `pnpm test`, and `pnpm build` validate the project. For a server, use `pnpm build && pnpm start`. This installation skips Puppeteer's bundled browser download; install Google Chrome and set `PUPPETEER_EXECUTABLE_PATH` when it is not discovered automatically. `whatsapp-web.js` drives WhatsApp Web through Puppeteer.
+# mano-bot
