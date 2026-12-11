@@ -15,6 +15,7 @@ export type MemoryRecord = {
   confidence: number;
   embedding?: number[];
   embeddingModel?: string;
+  pinned?: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
