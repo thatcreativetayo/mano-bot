@@ -1,5 +1,6 @@
 import { lookup } from "node:dns/promises";
-import { isIP, type LookupAddress, type LookupFunction } from "node:net";
+import type { LookupAddress } from "node:dns";
+import { isIP, type LookupFunction } from "node:net";
 import { request as httpRequest } from "node:http";
 import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
@@ -124,7 +125,7 @@ async function requestPinned(url: URL, addresses: LookupAddress[], signal: Abort
         else if (value !== undefined) headers.set(name, value);
       }
       const status = incoming.statusCode ?? 502;
-      const body = [204, 205, 304].includes(status) ? null : Readable.toWeb(incoming);
+      const body = [204, 205, 304].includes(status) ? null : Readable.toWeb(incoming) as unknown as BodyInit;
       resolve(new Response(body, { status, headers }));
     });
     const abort = () => request.destroy(new Error("The public URL request was aborted."));
