@@ -130,6 +130,58 @@ whatsapp = new WhatsappClientService(env, {
       if (message.fromMe && !message.isSelfChat) return whatsapp.sendToSelf(text.slice(0, 4000));
       return whatsapp.reply(raw, text.slice(0, 4000), options);
     };
+    if (command && message.fromMe && command.name === "reply") {
+      if (!message.isSelfChat) {
+        await whatsapp.sendToSelf("Reply policies and approvals can only be managed in private self-chat.");
+        return;
+      }
+      const [sub, ...rest] = command.args.trim().split(/\\s+/);
+      const value = rest.join(" ").trim();
+      if (sub === "confirm" || sub === "on" || sub === "off" || sub === "pause" || sub === "resume") {
+        const chatId = value;
+        if (!/@c\\.us$/.test(chatId)) {
+          await reply("Usage: " + settings.commandPrefix + "reply confirm|off|pause|resume <exact-dm-chat-id>");
+          return;
+        }
+        const current = await store.getReplyPolicy(chatId);
+        const mode = sub === "off" ? "off" : "confirm";
+        const paused = sub === "pause" ? true : sub === "resume" ? false : current.paused;
+        await store.setReplyPolicy(chatId, mode, paused);
+        await reply("Approval-first replies " + (mode === "off" ? "disabled" : paused ? "paused" : "enabled") + " for " + chatId + ". MANO will never auto-send these drafts.");
+        return;
+      }
+      if (sub === "pending" || sub === "list") {
+        const pending = await store.listPendingReplies(20);
+        await reply(pending.length ? pending.map((item) => item.id + " · " + item.chatId + " · " + item.createdAt.toISOString()).join("\\n") : "No pending reply drafts.");
+        return;
+      }
+      if (sub === "reject" || sub === "approve") {
+        const id = value;
+        const pending = await store.getPendingReply(id);
+        if (!pending) { await reply("Pending reply draft not found or already resolved."); return; }
+        if (sub === "reject") {
+          await store.resolvePendingReply(id, "rejected");
+          await reply("Reply draft rejected. Nothing was sent.");
+          return;
+        }
+        const ownerSettings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
+        const policy = await store.getReplyPolicy(pending.chatId);
+        if (ownerSettings.outboundPaused || ["quiet", "offline"].includes(ownerSettings.mode) || policy.mode !== "confirm" || policy.paused) {
+          await reply("Cannot send: global outbound lock, MANO mode, or conversation policy currently blocks it.");
+          return;
+        }
+        const chats = await whatsapp.getRawClient().getChats();
+        const target = chats.find((chat) => chat.id._serialized === pending.chatId && !chat.isGroup);
+        if (!target) { await reply("Cannot send: the exact DM target is no longer available in the linked WhatsApp session."); return; }
+        await whatsapp.getRawClient().sendMessage(pending.chatId, pending.draft);
+        await store.resolvePendingReply(id, "approved");
+        await store.recordAction("reply.send", pending.draft, pending.chatId, "success");
+        await reply("Approved and sent to " + (target.name || pending.chatId) + ".");
+        return;
+      }
+      await reply("Reply controls: .reply confirm <chat-id>, .reply off <chat-id>, .reply pause <chat-id>, .reply resume <chat-id>, .reply pending, .reply approve <draft-id>, .reply reject <draft-id>.");
+      return;
+    }
     if (command && message.fromMe) {
       if (command.name === "pause") {
         cancelPendingActions();
