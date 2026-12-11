@@ -25,7 +25,7 @@ MANO is owner-controlled by default: the linked account is always allowed. To le
 
 Group administration commands still require the sending account to be a WhatsApp group administrator. The linked MANO account must also be a group administrator for WhatsApp to accept changes such as renaming the group or removing a participant.
 
-Use `!help <namespace>` for a namespace-specific list, `!capabilities [namespace]` for registered action IDs, and `!search <terms>` to find commands. Current namespaces include `group`, `chat`, `msg`, `media`, `poll`, `contact`, `label`, `status`, `presence`, `settings`, `call`, and `event`. Sensitive and destructive actions queue a confirmation; send `.confirm` in the control chat within two minutes. `.pause` cancels pending confirmations and blocks outbound actions and notifications; `.resume` re-enables outbound delivery. `.mode quiet` and `.mode offline` suppress assistant replies and external writes; `.mode assistant` restores normal operation.
+Use `!help <namespace>` for a namespace-specific list, `!capabilities [namespace]` for registered action IDs, and `!search <terms>` to find commands. Current namespaces include `group`, `chat`, `msg`, `media`, `poll`, `contact`, `label`, `status`, `presence`, `settings`, `call`, and `event`. Sensitive and destructive actions queue a confirmation; send `.confirm` in the control chat within two minutes. `.pause` cancels pending confirmations and blocks outbound actions and notifications; `.resume` re-enables outbound delivery. `.mode quiet` and `.mode offline` suppress assistant replies and external writes; `.mode assistant` restores normal operation. Approval-first DM replies are off by default: enable one with `.reply confirm <exact-dm-chat-id>`, inspect `.reply pending`, then `.reply approve <draft-id>` or `.reply reject <draft-id>`. `.reply pause <chat-id>`, `.reply resume <chat-id>`, and `.reply off <chat-id>` manage a conversation. MANO never auto-sends replies.
 
 ### Administrator diagnostics
 
@@ -45,7 +45,8 @@ It reports identity resolution, current participant/admin status, group-owner st
 MANO's self-chat is the private control plane. The AI integration uses an OpenRouter tool-calling loop with a bounded number of tool rounds. It currently exposes:
 
 - Scoped memory search, explicit remember, forget, and a conservative proposed-memory queue. The model can queue high-confidence facts for review; only approval writes them to durable memory.
-- Private contact dossiers with aliases, relationship context, preferences, open loops, and owner notes. Contact lookup and edits are restricted to self-chat.
+- Private contact dossiers automatically seeded from observed WhatsApp contact names/numbers and last-interaction timestamps, with owner-managed aliases, relationship context, preferences, open loops, and notes.
+- Per-DM approval-first reply policies, off by default. Inbound messages for an explicitly enabled DM create a draft in self-chat; sending requires a separate owner approval command. Drafts expire after 24 hours and are deduplicated by source message. Contact lookup and edits are restricted to self-chat.
 - A private audit trail for owner-directed WhatsApp actions, including target and arguments summary.
 - Private task creation, listing, completion, cancellation, snoozing, and daily/weekly/weekday recurrence.
 - Durable background research jobs over one to five owner-supplied public URLs, with queued/running/completed/failed/cancelled states and retryable self-chat result delivery.
