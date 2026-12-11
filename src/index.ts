@@ -11,6 +11,7 @@ import { logger } from "./utils/logger.js";
 import { ReminderScheduler } from "./services/reminders.js";
 import { ResearchScheduler } from "./services/research.js";
 import { transcribeAudio } from "./ai/transcribe.js";
+import { GroupAssistScheduler } from "./services/group-assist.js";
 import { embedText } from "./ai/embeddings.js";
 
 const env = loadEnv(),
@@ -614,8 +615,10 @@ const deliverToOwner = async (text: string) => {
 };
 const reminders = new ReminderScheduler(store, deliverToOwner, env.OWNER_TIMEZONE);
 const research = new ResearchScheduler(env, store, deliverToOwner);
+const groupAssist = new GroupAssistScheduler(store, whatsapp.getRawClient(), ai, deliverToOwner);
 reminders.start();
 research.start();
+groupAssist.start();
 const server = createServer(env, () => whatsapp.getStatus(), startedAt);
 await server.listen({ port: env.PORT, host: "127.0.0.1" });
 logger.info({ port: env.PORT }, "Health endpoint started");
@@ -624,6 +627,7 @@ const stop = async () => {
   logger.info("Shutting down");
   reminders.stop();
   research.stop();
+  groupAssist.stop();
   await whatsapp.shutdown();
   await server.close();
   store.close();
