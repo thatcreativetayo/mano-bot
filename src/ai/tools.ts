@@ -85,7 +85,8 @@ export class ToolRuntime {
             if (!actionContext) throw new Error("WhatsApp action context is unavailable for this turn.");
             const actionId = requiredString(args, "actionId", 120);
             const actionArgs = typeof args.arguments === "string" ? args.arguments.slice(0, 2000) : "";
-            content = await executeAgentAction(actionId, actionArgs, actionContext);
+            const targetChatId = typeof args.targetChatId === "string" ? args.targetChatId : undefined;
+            content = await executeAgentAction(actionId, actionArgs, actionContext, targetChatId);
             break;
           }
           case "memory_search": {
