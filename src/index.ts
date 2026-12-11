@@ -231,11 +231,10 @@ whatsapp = new WhatsappClientService(env, {
       const [sub, ...rest] = command.args.trim().split(/\s+/);
       const value = rest.join(" ").trim();
       if (sub === "confirm" || sub === "on" || sub === "off" || sub === "pause" || sub === "resume") {
-        const chatId = value;
-        if (!/@c\.us$/.test(chatId)) {
-          await reply("Usage: " + settings.commandPrefix + "reply confirm|off|pause|resume <exact-dm-chat-id>");
-          return;
-        }
+        if (!value) { await reply("Usage: " + settings.commandPrefix + "reply confirm|off|pause|resume <contact name or exact chat ID>"); return; }
+        const target = await resolveChat(value);
+        if (target.isGroup) { await reply("Approval-first reply policies currently support DMs only. Group reply assist remains disabled."); return; }
+        const chatId = target.id._serialized;
         const current = await store.getReplyPolicy(chatId);
         const mode = sub === "off" ? "off" : sub === "confirm" || sub === "on" ? "confirm" : current.mode;
         const paused = sub === "pause" ? true : sub === "resume" ? false : current.paused;
