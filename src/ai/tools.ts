@@ -106,7 +106,7 @@ export class ToolRuntime {
           case "memory_search": {
             const query = requiredString(args, "query", 500);
             const found = await this.store.searchMemories(query, turn.chatId, turn.isSelfChat, 10);
-            content = found.length ? JSON.stringify(found.map(({id,kind,content,confidence,createdAt}) => ({id,kind,content,confidence,createdAt}))) : "No matching memories.";
+            content = found.length ? JSON.stringify(found.map(({id,kind,content,confidence,createdAt,sourceChatId,sourceMessageId}) => ({id,kind,content,confidence,createdAt,sourceChatId,sourceMessageId}))) : "No matching memories.";
             break;
           }
           case "memory_remember": {
@@ -114,7 +114,7 @@ export class ToolRuntime {
             const text = requiredString(args, "content");
             const kind = requiredString(args, "kind", 30);
             if (!["profile","preference","relationship","decision","instruction","episode","note"].includes(kind)) throw new Error("Unsupported memory kind.");
-            const id = await this.store.remember(text, kind as "profile" | "preference" | "relationship" | "decision" | "instruction" | "episode" | "note", turn.isSelfChat ? null : turn.chatId);
+            const id = await this.store.remember(text, kind as "profile" | "preference" | "relationship" | "decision" | "instruction" | "episode" | "note", turn.isSelfChat ? null : turn.chatId, turn.chatId, turn.messageId);
             content = `Saved memory ${id}.`;
             break;
           }
