@@ -181,6 +181,10 @@ export class Store {
     const result = await this.pendingReplies.updateMany({ chatId, status: { $in: ["pending", "sending"] } }, { $set: { status: "cancelled", resolvedAt: new Date() } });
     return result.modifiedCount;
   }
+  async cancelPendingReply(id: string) {
+    const result = await this.pendingReplies.updateOne({ id, status: "pending" }, { $set: { status: "cancelled", resolvedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
   async isPendingReplySending(id: string) {
     return Boolean(await this.pendingReplies.findOne({ id, status: "sending" }, { projection: { id: 1 } }));
   }
