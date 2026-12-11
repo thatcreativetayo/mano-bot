@@ -11,6 +11,7 @@ import { logger } from "./utils/logger.js";
 import { ReminderScheduler } from "./services/reminders.js";
 import { ResearchScheduler } from "./services/research.js";
 import { transcribeAudio } from "./ai/transcribe.js";
+import { embedText } from "./ai/embeddings.js";
 
 const env = loadEnv(),
   startedAt = Date.now(),
@@ -162,8 +163,81 @@ whatsapp = new WhatsappClientService(env, {
       if (candidates.length > 1) throw new Error("That name is ambiguous. Matches: " + candidates.slice(0, 8).map((chat) => (chat.name || chat.id._serialized) + " [" + chat.id._serialized + "]").join("; ") + ". Use the exact name or chat ID.");
       return candidates[0]!;
     };
-    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "send", "revise", "cancel"].includes(command.name)) {
+    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "send", "revise", "cancel", "mem", "remember", "forget"].includes(command.name)) {
       try {
+        if (command.name === "remember") {
+          const value = command.args.trim();
+          if (!value) { await reply("Usage: .remember <fact to save>"); return; }
+          let vector: number[] | undefined;
+          try { vector = await embedText(env, value); } catch { /* lexical memory fallback */ }
+          const id = await store.remember(value, "note", null, message.chatId, message.id, vector, env.OPENROUTER_EMBEDDING_MODEL);
+          await reply("Saved owner memory " + id + ".");
+          return;
+        }
+        if (command.name === "forget") {
+          const query = command.args.trim();
+          if (!query) { await reply("Usage: .forget <words matching the memory to remove>"); return; }
+          const removed = await store.forgetMemories(query, message.chatId, true);
+          await reply("Forgot " + removed + " matching owner memories.");
+          return;
+        }
+        if (command.name === "mem") {
+          const [sub, ...rest] = command.args.trim().split(/\s+/);
+          const value = rest.join(" ").trim();
+          if (sub === "inbox") {
+            const proposals = await store.listMemoryProposals(true, message.chatId, 20);
+            await reply(proposals.length ? proposals.map((item) => item.id + " [" + item.kind + "; " + Math.round(item.confidence * 100) + "%] " + item.content).join("\n") : "Memory review inbox is empty.");
+            return;
+          }
+          if (sub === "accept" || sub === "reject") {
+            const proposal = await store.getMemoryProposal(value);
+            if (!proposal) { await reply("Proposal not found or already reviewed."); return; }
+            let vector: number[] | undefined;
+            if (sub === "accept") { try { vector = await embedText(env, proposal.content); } catch { /* lexical fallback */ } }
+            const ok = await store.reviewMemoryProposal(value, sub === "accept" ? "approve" : "reject", vector, env.OPENROUTER_EMBEDDING_MODEL);
+            await reply(ok ? "Memory proposal " + (sub === "accept" ? "accepted and saved." : "rejected.") : "Proposal was already handled.");
+            return;
+          }
+          if (sub === "search") {
+            if (!value) { await reply("Usage: .mem search <query>"); return; }
+            let vector: number[] | undefined;
+            try { vector = await embedText(env, value); } catch { /* lexical fallback */ }
+            const found = await store.searchMemories(value, message.chatId, true, 12, vector, env.OPENROUTER_EMBEDDING_MODEL);
+            await reply(found.length ? found.map((item) => item.id + " [" + item.kind + (item.pinned ? "; pinned" : "") + "] " + item.content).join("\n") : "No matching memories.");
+            return;
+          }
+          if (sub === "pin" || sub === "unpin") {
+            const ok = await store.pinMemory(value, sub === "pin");
+            await reply(ok ? "Memory " + (sub === "pin" ? "pinned." : "unpinned.") : "Memory ID not found.");
+            return;
+          }
+          if (sub === "correct") {
+            const divider = value.indexOf("|");
+            if (divider < 1) { await reply("Usage: .mem correct <memory-id> | <corrected fact>"); return; }
+            const id = value.slice(0, divider).trim();
+            const corrected = value.slice(divider + 1).trim();
+            if (!corrected) { await reply("Corrected memory text cannot be empty."); return; }
+            let vector: number[] | undefined;
+            try { vector = await embedText(env, corrected); } catch { /* lexical fallback */ }
+            const ok = await store.correctMemory(id, corrected, vector, env.OPENROUTER_EMBEDDING_MODEL);
+            await reply(ok ? "Memory corrected." : "Memory ID not found.");
+            return;
+          }
+          if (sub === "export") {
+            const all = await store.exportMemories();
+            const dump = all.slice(0, 100).map((item) => item.id + " [" + item.kind + "; " + (item.scopeChatId ?? "global") + "] " + item.content).join("\n");
+            await reply(all.length ? "MEMORY EXPORT (" + Math.min(all.length, 100) + "/" + all.length + ")\n" + dump + (all.length > 100 ? "\nExport capped at 100 entries per message; use database backup for a complete archive." : "") : "No saved memories.");
+            return;
+          }
+          if (sub === "wipe") {
+            if (value !== "CONFIRM WIPE MEMORY") { await reply("This permanently deletes all saved memories and pending memory proposals. To proceed, send exactly: .mem wipe CONFIRM WIPE MEMORY"); return; }
+            const removed = await store.wipeMemories();
+            await reply("Memory wipe complete. Deleted " + removed.memories + " memories and " + removed.proposals + " pending proposals.");
+            return;
+          }
+          await reply("Memory commands: .remember <fact>, .forget <query>, .mem inbox, .mem accept <id>, .mem reject <id>, .mem search <query>, .mem correct <id> | <fact>, .mem pin|unpin <id>, .mem export, .mem wipe CONFIRM WIPE MEMORY.");
+          return;
+        }
         if (command.name === "draft") {
           const divider = command.args.indexOf("|");
           if (divider < 1) { await reply("Usage: .draft <contact or group name> | <what to write>"); return; }
