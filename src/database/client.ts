@@ -89,7 +89,7 @@ export class Store {
   }
 
   async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10): Promise<MemoryRecord[]> {
-    const scope = isSelfChat ? {} : { scopeChatId: { $in: [null, chatId] } };
+    const scope = isSelfChat ? {} : { scopeChatId: chatId };
     const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
     const filter: Record<string, unknown> = { ...scope };
     if (terms.length) {
