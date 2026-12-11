@@ -24,14 +24,14 @@ const BASE_RULES = [
 export class ContextManager {
   constructor(private store: Store, private timezone = "UTC") {}
 
-  async build(turn: TurnContext): Promise<{
+  async build(turn: TurnContext, queryEmbedding?: number[], embeddingModel?: string): Promise<{
     system: string;
     history: StoredMessage[];
     memories: MemoryRecord[];
   }> {
     const [history, memories] = await Promise.all([
       this.store.history(turn.chatId, 16),
-      this.store.searchMemories(turn.query ?? "", turn.chatId, turn.isSelfChat, 8),
+      this.store.searchMemories(turn.query ?? "", turn.chatId, turn.isSelfChat, 8, queryEmbedding, embeddingModel),
     ]);
     const now = new Date();
     const localNow = new Intl.DateTimeFormat("en-NG", {
