@@ -14,6 +14,9 @@ describe("MANO agent tool availability", () => {
     expect(names).toContain("memory_review");
     expect(names).not.toContain("contact_search");
     expect(names).not.toContain("action_audit");
+    expect(names).not.toContain("research_job_create");
+    expect(names).not.toContain("research_job_list");
+    expect(names).not.toContain("research_job_cancel");
     expect(names).not.toContain("task_list");
     expect(names).not.toContain("whatsapp_action");
   });
@@ -26,6 +29,9 @@ describe("MANO agent tool availability", () => {
     expect(names).toContain("contact_search");
     expect(names).toContain("contact_update");
     expect(names).toContain("action_audit");
+    expect(names).toContain("research_job_create");
+    expect(names).toContain("research_job_list");
+    expect(names).toContain("research_job_cancel");
     expect(names).toContain("memory_review");
   });
 });
