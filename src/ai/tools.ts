@@ -153,7 +153,7 @@ function requiredString(args: Record<string, unknown>, key: string, max = 2000):
 }
 
 export class ToolRuntime {
-  constructor(private store: Store) {}
+  constructor(private store: Store, private env: import("../config/env.js").Env) {}
   definitions(turn: TurnContext) { const sharedTools = tools.filter((tool) => ["memory_search", "memory_remember", "memory_forget", "memory_propose", "memory_proposals", "memory_review"].includes(tool.function.name)); return turn.isSelfChat ? [...tools, { type: "function", function: { name: "whatsapp_action", description: "Run a registered WhatsApp action at the owner’s explicit direction. Use chat.list or contact.search first to resolve exact IDs. Supply targetChatId when operating on another chat. Sensitive and destructive actions automatically require !confirm.", parameters: { type: "object", properties: { actionId: { type: "string", enum: namespaceActions().map((action) => action.id) }, arguments: { type: "string", description: "Exact arguments for the selected action; empty string when none." }, targetChatId: { type: "string", description: "Exact WhatsApp chat ID from MANO chat/contact results. Required for group actions." } }, required: ["actionId", "arguments"], additionalProperties: false } } }] : sharedTools; }
 
   async execute(calls: ToolCall[], turn: TurnContext, actionContext?: ActionContext): Promise<ToolResult[]> {
@@ -174,7 +174,7 @@ export class ToolRuntime {
             const actionId = requiredString(args, "actionId", 120);
             const actionArgs = typeof args.arguments === "string" ? args.arguments.slice(0, 2000) : "";
             const targetChatId = typeof args.targetChatId === "string" ? args.targetChatId : undefined;
-            content = await executeAgentAction(actionId, actionArgs, actionContext, targetChatId);
+            content = await executeAgentAction(actionId, actionArgs, actionContext, targetChatId, this.store, this.env);
             await this.store.recordAction(actionId, actionArgs || "No arguments", targetChatId, content.toLowerCase().includes("confirmation") ? "pending" : "success");
             break;
           }
