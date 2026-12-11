@@ -202,6 +202,9 @@ export class Store {
   async claimResearchJob() {
     return this.jobs.findOneAndUpdate({ status: "pending" }, { $set: { status: "running", updatedAt: new Date() } }, { sort: { createdAt: 1 }, returnDocument: "after" });
   }
+  async isResearchJobRunning(id: string) {
+    return Boolean(await this.jobs.findOne({ id, status: "running" }, { projection: { id: 1 } }));
+  }
   async completeResearchJob(id: string, result: string) {
     const updated = await this.jobs.updateOne({ id, status: "running" }, { $set: { status: "completed", result, updatedAt: new Date(), completedAt: new Date() } });
     return updated.modifiedCount > 0;
