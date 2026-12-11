@@ -7,7 +7,7 @@ import { PermissionService } from "../services/permissions.js";
 import type { Message } from "whatsapp-web.js";
 import { findAction, namespaceActions } from "../whatsapp/actions/registry.js";
 import { ActionExecutor } from "../whatsapp/actions/executor.js";
-import type { Action } from "../whatsapp/actions/types.js";
+import type { Action, ActionContext } from "../whatsapp/actions/types.js";
 export type CommandContext = {
   message: IncomingContext;
   group?: GroupInfo;
@@ -22,6 +22,7 @@ export type CommandContext = {
 };
 const permissions = new PermissionService();
 const actionExecutor = new ActionExecutor();
+export function cancelPendingActions() { actionExecutor.cancelAll(); }
 
 async function requireGroupAdmin(ctx: CommandContext) {
   const chat = await ctx.client.getChatById(ctx.message.chatId);
@@ -39,16 +40,79 @@ async function requireGroupAdmin(ctx: CommandContext) {
 }
 
 async function authorizeAction(ctx: CommandContext, action: Action) {
+  if (action.risk !== "read") {
+    const settings = await ctx.store.getOwnerSettings({ commandPrefix: ctx.env.COMMAND_PREFIX, wakeWord: "mano", timezone: ctx.env.OWNER_TIMEZONE });
+    if (settings.outboundPaused || settings.mode === "quiet" || settings.mode === "offline") throw new Error("MANO's outbound lock or current mode blocks write actions.");
+  }
   if (action.namespace === "group" && action.risk !== "read") {
     await requireGroupAdmin(ctx);
   }
 }
+
+export async function executeAgentAction(
+  actionId: string,
+  args: string,
+  context: ActionContext,
+  targetChatId: string | undefined,
+  store: Store,
+  env: Env,
+): Promise<string> {
+  const [namespace, name] = actionId.split(".");
+  if (!namespace || !name) throw new Error("Action ID must be a registered namespace.action pair.");
+  const action = findAction(namespace, name);
+  if (!action) throw new Error("Unknown WhatsApp action: " + actionId);
+
+  let actionContext = context;
+  if (targetChatId) {
+    const cachedChats = await context.client.getChats();
+    const target = cachedChats.find((chat) => chat.id._serialized === targetChatId);
+    if (!target) throw new Error("Target chat ID must match an existing WhatsApp chat returned by MANO.");
+    let group: GroupInfo | undefined;
+    if (target.isGroup) {
+      const metadata = target as import("whatsapp-web.js").GroupChat;
+      group = {
+        name: metadata.name,
+        participantIds: metadata.participants.map((p) => p.id._serialized),
+        adminIds: metadata.participants.filter((p) => p.isAdmin || p.isSuperAdmin).map((p) => p.id._serialized),
+        size: metadata.participants.length,
+      };
+    }
+    actionContext = {
+      ...context,
+      message: { ...context.message, chatId: targetChatId, isGroup: target.isGroup },
+      group,
+    };
+  }
+
+  if (action.namespace === "group" && !actionContext.message.isGroup) {
+    throw new Error("Group actions require targetChatId for a WhatsApp group.");
+  }
+
+  const authorize = async () => {
+    if (action.risk !== "read") {
+      const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
+      if (settings.outboundPaused || settings.mode === "quiet" || settings.mode === "offline") throw new Error("MANO's outbound lock or current mode blocks write actions.");
+    }
+    if (action.namespace !== "group" || action.risk === "read") return;
+    const chat = await actionContext.client.getChatById(actionContext.message.chatId);
+    if (!chat.isGroup) throw new Error("Group actions can only run inside a group.");
+    const result = await permissions.groupPermission(
+      actionContext.client,
+      chat as import("whatsapp-web.js").GroupChat,
+      actionContext.message.senderId,
+    );
+    if (!result.allowed) throw new Error(result.reason ?? "Group administrator permission was denied.");
+  };
+  return actionExecutor.execute(action, actionContext, args, authorize, context.message.chatId, targetChatId ? "Target: " + targetChatId + "; " + args : args);
+}
+
 export async function executeCommand(
   name: string,
   args: string,
   ctx: CommandContext,
 ): Promise<boolean> {
-  const help = `Core: !help, !capabilities [namespace], !search <query>, !confirm, !ping, !info, !model, !status, !clear\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}\nAI: !ask <question>, !summarize, !translate <language> <text>`;
+  const p = ctx.env.COMMAND_PREFIX;
+  const help = `Core: ${p}help, ${p}ping, ${p}info, ${p}status, ${p}mode, ${p}pause, ${p}resume, ${p}prefix, ${p}wake, ${p}tz, ${p}whoami\nChats: ${p}chats, ${p}summary, ${p}contact, ${p}loops, ${p}watch\nDrafts: ${p}draft <target> | <instruction>, ${p}revise <id> <instruction>, ${p}send <id>, ${p}cancel <id>\nMemory: ${p}remember, ${p}forget, ${p}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe\nTasks/research: ${p}ask, ${p}task, ${p}research, ${p}job\nGroups: ${p}group mode quiet|on_mention|assist; ${p}group info/members/admins\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}`;
   if (name === "help") {
     const namespace = args.trim();
     if (namespace) {
@@ -56,7 +120,7 @@ export async function executeCommand(
       if (items.length) {
         await ctx.reply(
           items
-            .map((action) => `${action.usage} — ${action.description}`)
+            .map((action) => `${action.usage.replaceAll("!", ctx.env.COMMAND_PREFIX)} — ${action.description}`)
             .join("\n"),
         );
         return true;
@@ -162,7 +226,13 @@ export async function executeCommand(
         raw: ctx.raw,
         group: ctx.group,
       },
-      (action) => authorizeAction(ctx, action),
+      (action, actionContext) => authorizeAction({
+        ...ctx,
+        message: actionContext.message,
+        group: actionContext.group,
+        client: actionContext.client,
+        raw: actionContext.raw,
+      }, action),
     );
     await ctx.reply(result);
     return true;
@@ -194,7 +264,7 @@ export async function executeCommand(
   if (name === "ai" || name === "ask") {
     if (!args)
       await ctx.reply(`Usage: ${ctx.env.COMMAND_PREFIX}${name} <question>`);
-    else await ctx.reply(await ctx.ai.ask(ctx.message.chatId, args));
+    else await ctx.reply(await ctx.ai.ask(ctx.message.chatId, args, ctx.message.isSelfChat, ctx.message.fromMe, { client: ctx.client, message: ctx.message, raw: ctx.raw, group: ctx.group }));
     return true;
   }
   if (name === "summarize") {
@@ -202,6 +272,9 @@ export async function executeCommand(
       await ctx.ai.ask(
         ctx.message.chatId,
         "Summarize the conversation context concisely in bullet points.",
+        ctx.message.isSelfChat,
+        ctx.message.fromMe,
+        { client: ctx.client, message: ctx.message, raw: ctx.raw, group: ctx.group },
       ),
     );
     return true;
@@ -217,6 +290,9 @@ export async function executeCommand(
         await ctx.ai.ask(
           ctx.message.chatId,
           `Translate into ${language}: ${text.join(" ")}`,
+          ctx.message.isSelfChat,
+          ctx.message.fromMe,
+          { client: ctx.client, message: ctx.message, raw: ctx.raw, group: ctx.group },
         ),
       );
     return true;

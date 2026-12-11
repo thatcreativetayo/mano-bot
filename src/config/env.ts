@@ -17,8 +17,15 @@ const csv = z
 const schema = z.object({
   OPENROUTER_API_KEY: z.string().min(1, "OPENROUTER_API_KEY is required"),
   OPENROUTER_MODEL: z.string().default("nvidia/nemotron-3.5-super-vl:free"),
+  OPENROUTER_EMBEDDING_MODEL: z.string().default("openai/text-embedding-3-small"),
+  OPENROUTER_TRANSCRIBE_MODEL: z.string().default(""),
+  TAVILY_API_KEY: z.string().default(""),
   BOT_NAME: z.string().default("MANO"),
-  COMMAND_PREFIX: z.string().min(1).max(4).default("!"),
+  OWNER_TIMEZONE: z.string().default("Africa/Lagos").refine((value) => {
+    try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; }
+    catch { return false; }
+  }, "OWNER_TIMEZONE must be a valid IANA timezone"),
+  COMMAND_PREFIX: z.string().min(1).max(4).default("."),
   BOT_TRIGGERS: z
     .string()
     .default("mano,hey mano,mano,")
