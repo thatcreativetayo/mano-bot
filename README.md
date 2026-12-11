@@ -46,7 +46,8 @@ MANO's self-chat is the private control plane. The AI integration uses an OpenRo
 
 - Scoped memory search, explicit remember, and forget.
 - Private task creation, listing, and completion.
-- The existing WhatsApp action registry, available to the owner in self-chat. Targeted actions resolve an exact chat ID; sensitive and destructive actions use the same two-minute confirmation flow as commands.
+- The existing WhatsApp action registry, available to the owner in self-chat. Targeted actions resolve an exact cached chat ID; sensitive and destructive actions show a target/argument preview and use the same two-minute confirmation flow as commands.
+- Bounded public URL fetching for HTML, plain text, JSON, and XML. It blocks local/private hosts, non-standard ports, redirects, unsupported schemes, and responses over 1 MB.
 - Owner-local time context for interpreting relative dates.
 
 Memories are stored as structured MongoDB records. Self-chat can search all owner memories; a DM or group can only retrieve memories scoped to that exact chat. Private task tools and the WhatsApp action tool are not exposed in shared chats. MANO does not automatically turn every conversation into a durable memory.
