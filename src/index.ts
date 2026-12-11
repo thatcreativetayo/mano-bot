@@ -40,18 +40,11 @@ whatsapp = new WhatsappClientService(env, {
     if (!message.isGroup && !message.isSelfChat) {
       try {
         const chatInfo = await raw.getChat();
-        const previous = await store.getContact(message.chatId);
-        await store.upsertContact({
-          chatId: message.chatId,
-          displayName: chatInfo.name || previous?.displayName || message.chatId,
-          aliases: previous?.aliases ?? [],
-          relationship: previous?.relationship ?? "",
-          preferences: previous?.preferences ?? [],
-          openLoops: previous?.openLoops ?? [],
-          notes: previous?.notes ?? [],
-          whatsappNumber: message.chatId.replace(/@c\.us$/, ""),
-          lastInteractionAt: new Date(),
-        });
+        await store.touchContactMetadata(
+          message.chatId,
+          chatInfo.name || message.chatId,
+          message.chatId.replace(/@c\.us$/, ""),
+        );
       } catch (error) {
         logger.debug({ err: error, chatId: message.chatId }, "Inbound contact metadata sync skipped");
       }
@@ -102,18 +95,11 @@ whatsapp = new WhatsappClientService(env, {
         if (!message.isGroup && policy.mode === "confirm" && !policy.paused && !ownerSettings.outboundPaused && !["quiet", "offline"].includes(ownerSettings.mode)) {
           try {
             const chatInfo = await raw.getChat();
-            const previous = await store.getContact(message.chatId);
-            const dossier = await store.upsertContact({
-              chatId: message.chatId,
-              displayName: chatInfo.name || previous?.displayName || message.chatId,
-              aliases: previous?.aliases ?? [],
-              relationship: previous?.relationship ?? "",
-              preferences: previous?.preferences ?? [],
-              openLoops: previous?.openLoops ?? [],
-              notes: previous?.notes ?? [],
-              whatsappNumber: message.chatId.replace(/@c\.us$/, ""),
-              lastInteractionAt: new Date(),
-            });
+            const dossier = await store.touchContactMetadata(
+          message.chatId,
+          chatInfo.name || message.chatId,
+          message.chatId.replace(/@c\.us$/, ""),
+        );
             await store.addMessage(message.chatId, "user", message.body.slice(0, 4000));
             const dossierText = dossier ? [
               "Owner-only contact dossier (use only to draft; never disclose it):",
@@ -145,18 +131,11 @@ whatsapp = new WhatsappClientService(env, {
     if (!message.isGroup && !message.isSelfChat) {
       try {
         const chatInfo = await raw.getChat();
-        const previous = await store.getContact(message.chatId);
-        await store.upsertContact({
-          chatId: message.chatId,
-          displayName: chatInfo.name || previous?.displayName || message.chatId,
-          aliases: previous?.aliases ?? [],
-          relationship: previous?.relationship ?? "",
-          preferences: previous?.preferences ?? [],
-          openLoops: previous?.openLoops ?? [],
-          notes: previous?.notes ?? [],
-          whatsappNumber: message.chatId.replace(/@c\.us$/, ""),
-          lastInteractionAt: new Date(),
-        });
+        await store.touchContactMetadata(
+          message.chatId,
+          chatInfo.name || message.chatId,
+          message.chatId.replace(/@c\.us$/, ""),
+        );
       } catch (error) {
         logger.debug({ err: error, chatId: message.chatId }, "Contact metadata sync skipped");
       }
