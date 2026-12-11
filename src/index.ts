@@ -73,16 +73,16 @@ whatsapp = new WhatsappClientService(env, {
               "Preferences: " + dossier.preferences.join("; "),
               "Open loops: " + dossier.openLoops.join("; "),
               "Notes: " + dossier.notes.join("; "),
-            ].join("\\n") : "";
+            ].join("\n") : "";
             const draft = await ai.ask(
               message.chatId,
-              "Draft a concise, natural reply to the latest incoming message. Do not send it. Return only the message text.\\n" + dossierText,
+              "Draft a concise, natural reply to the latest incoming message. Do not send it. Return only the message text.\n" + dossierText,
               false,
               false,
               { client: whatsapp.getRawClient(), message, raw, group },
             );
             const id = await store.createPendingReply(message.chatId, message.id, draft);
-            await whatsapp.sendToSelf("MANO reply approval needed\\nContact: " + (dossier?.displayName ?? message.chatId) + "\\nChat: " + message.chatId + "\\nDraft ID: " + id + "\\n\\n" + draft + "\\n\\nApprove: " + ownerSettings.commandPrefix + "reply approve " + id + "\\nReject: " + ownerSettings.commandPrefix + "reply reject " + id);
+            await whatsapp.sendToSelf("MANO reply approval needed\nContact: " + (dossier?.displayName ?? message.chatId) + "\nChat: " + message.chatId + "\nDraft ID: " + id + "\n\n" + draft + "\n\nApprove: " + ownerSettings.commandPrefix + "reply approve " + id + "\nReject: " + ownerSettings.commandPrefix + "reply reject " + id);
           } catch (error) {
             logger.warn({ err: error, chatId: message.chatId }, "Approval-first reply draft failed");
           }
@@ -135,7 +135,7 @@ whatsapp = new WhatsappClientService(env, {
         await whatsapp.sendToSelf("Reply policies and approvals can only be managed in private self-chat.");
         return;
       }
-      const [sub, ...rest] = command.args.trim().split(/\\s+/);
+      const [sub, ...rest] = command.args.trim().split(/\s+/);
       const value = rest.join(" ").trim();
       if (sub === "confirm" || sub === "on" || sub === "off" || sub === "pause" || sub === "resume") {
         const chatId = value;
@@ -152,7 +152,7 @@ whatsapp = new WhatsappClientService(env, {
       }
       if (sub === "pending" || sub === "list") {
         const pending = await store.listPendingReplies(20);
-        await reply(pending.length ? pending.map((item) => item.id + " · " + item.chatId + " · " + item.createdAt.toISOString()).join("\\n") : "No pending reply drafts.");
+        await reply(pending.length ? pending.map((item) => item.id + " · " + item.chatId + " · " + item.createdAt.toISOString()).join("\n") : "No pending reply drafts.");
         return;
       }
       if (sub === "reject" || sub === "approve") {
@@ -206,7 +206,7 @@ whatsapp = new WhatsappClientService(env, {
       }
       if (command.name === "prefix") {
         const prefix = command.args.trim();
-        if (!prefix || prefix.length > 4 || /\\s/.test(prefix)) {
+        if (!prefix || prefix.length > 4 || /\s/.test(prefix)) {
           await reply("Usage: .prefix <1–4 characters, no spaces>");
           return;
         }
@@ -256,7 +256,7 @@ whatsapp = new WhatsappClientService(env, {
     let prompt = message.isGroup
       ? message.body.replace(
           new RegExp(
-            `^(${env.BOT_TRIGGERS.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})[,,:]?\\s*`,
+            `^(${env.BOT_TRIGGERS.map((x) => x.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})[,,:]?\s*`,
             "i",
           ),
           "",
