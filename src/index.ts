@@ -157,7 +157,7 @@ whatsapp = new WhatsappClientService(env, {
       }
       if (sub === "reject" || sub === "approve") {
         const id = value;
-        const pending = await store.getPendingReply(id);
+        const pending = await store.claimPendingReply(id);
         if (!pending) { await reply("Pending reply draft not found or already resolved."); return; }
         if (sub === "reject") {
           await store.resolvePendingReply(id, "rejected");
@@ -167,13 +167,19 @@ whatsapp = new WhatsappClientService(env, {
         const ownerSettings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
         const policy = await store.getReplyPolicy(pending.chatId);
         if (ownerSettings.outboundPaused || ["quiet", "offline"].includes(ownerSettings.mode) || policy.mode !== "confirm" || policy.paused) {
+          await store.resetPendingReply(id);
           await reply("Cannot send: global outbound lock, MANO mode, or conversation policy currently blocks it.");
           return;
         }
         const chats = await whatsapp.getRawClient().getChats();
         const target = chats.find((chat) => chat.id._serialized === pending.chatId && !chat.isGroup);
-        if (!target) { await reply("Cannot send: the exact DM target is no longer available in the linked WhatsApp session."); return; }
-        await whatsapp.getRawClient().sendMessage(pending.chatId, pending.draft);
+        if (!target) { await store.resetPendingReply(id); await reply("Cannot send: the exact DM target is no longer available in the linked WhatsApp session."); return; }
+        try {
+          await whatsapp.getRawClient().sendMessage(pending.chatId, pending.draft);
+        } catch (error) {
+          await store.resetPendingReply(id);
+          throw error;
+        }
         await store.resolvePendingReply(id, "approved");
         await store.recordAction("reply.send", pending.draft, pending.chatId, "success");
         await reply("Approved and sent to " + (target.name || pending.chatId) + ".");
