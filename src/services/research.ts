@@ -31,8 +31,8 @@ export class ResearchScheduler {
       const notifications = await this.store.pendingResearchNotifications();
       for (const item of notifications) {
         const message = item.status === "completed"
-          ? "MANO research complete · " + item.id + "\\n\\n" + (item.result ?? "").slice(0, 3500)
-          : "MANO research job failed · " + item.id + "\\n" + (item.error ?? "Unknown error.");
+          ? "MANO research complete · " + item.id + "\n\n" + (item.result ?? "").slice(0, 3500)
+          : "MANO research job failed · " + item.id + "\n" + (item.error ?? "Unknown error.");
         await this.deliver(message);
         await this.store.markResearchJobNotified(item.id);
       }
@@ -76,14 +76,20 @@ export class ResearchScheduler {
           const result = payload.choices?.[0]?.message?.content?.trim();
           if (!result) throw new Error("Research model returned an empty result.");
           const completed = await this.store.completeResearchJob(job.id, result);
-          if (completed) await this.deliver("MANO research complete · " + job.id + "\n\n" + result.slice(0, 3500));
+          if (completed) {
+            await this.deliver("MANO research complete · " + job.id + "\n\n" + result.slice(0, 3500));
+            await this.store.markResearchJobNotified(job.id);
+          }
         } finally {
           clearTimeout(timeout);
         }
       } catch (error) {
         const detail = error instanceof Error ? error.message : "Unknown research error.";
         await this.store.failResearchJob(job.id, detail);
-        await this.deliver("MANO research job failed · " + job.id + "\n" + detail).catch(() => undefined);
+        try {
+          await this.deliver("MANO research job failed · " + job.id + "\n" + detail);
+          await this.store.markResearchJobNotified(job.id);
+        } catch { /* notification worker retries after delivery becomes available */ }
       }
     } catch (error) {
       logger.error({ err: error }, "Research worker tick failed");
