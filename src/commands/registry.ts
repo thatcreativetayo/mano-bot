@@ -212,7 +212,13 @@ export async function executeCommand(
         raw: ctx.raw,
         group: ctx.group,
       },
-      (action) => authorizeAction(ctx, action),
+      (action, actionContext) => authorizeAction({
+        ...ctx,
+        message: actionContext.message,
+        group: actionContext.group,
+        client: actionContext.client,
+        raw: actionContext.raw,
+      }, action),
     );
     await ctx.reply(result);
     return true;
