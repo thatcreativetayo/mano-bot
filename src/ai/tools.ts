@@ -1,5 +1,8 @@
 import type { Store } from "../database/client.js";
 import type { TurnContext } from "./context.js";
+import type { ActionContext } from "../whatsapp/actions/types.js";
+import { namespaceActions } from "../whatsapp/actions/registry.js";
+import { executeAgentAction } from "../commands/registry.js";
 
 type ToolCall = { id: string; function: { name: string; arguments: string } };
 type ToolResult = { tool_call_id: string; role: "tool"; name: string; content: string };
@@ -68,15 +71,23 @@ function requiredString(args: Record<string, unknown>, key: string, max = 2000):
 
 export class ToolRuntime {
   constructor(private store: Store) {}
-  definitions() { return tools; }
+  definitions() { return [...tools, { type: "function", function: { name: "whatsapp_action", description: "Run one registered WhatsApp action requested by the owner. Sensitive and destructive actions automatically require !confirm. Never invent action IDs.", parameters: { type: "object", properties: { actionId: { type: "string", enum: namespaceActions().map((action) => action.id) }, arguments: { type: "string", description: "Exact command arguments for the selected action; empty string when none." } }, required: ["actionId", "arguments"], additionalProperties: false } } }]; }
 
-  async execute(calls: ToolCall[], turn: TurnContext): Promise<ToolResult[]> {
+  async execute(calls: ToolCall[], turn: TurnContext, actionContext?: ActionContext): Promise<ToolResult[]> {
     const results: ToolResult[] = [];
     for (const call of calls) {
       let content: string;
       try {
         const args = parseArgs(call.function.arguments);
         switch (call.function.name) {
+          case "whatsapp_action": {
+            if (!turn.ownerInvoked) throw new Error("Only the owner can execute WhatsApp actions.");
+            if (!actionContext) throw new Error("WhatsApp action context is unavailable for this turn.");
+            const actionId = requiredString(args, "actionId", 120);
+            const actionArgs = typeof args.arguments === "string" ? args.arguments.slice(0, 2000) : "";
+            content = await executeAgentAction(actionId, actionArgs, actionContext);
+            break;
+          }
           case "memory_search": {
             const query = requiredString(args, "query", 500);
             const found = await this.store.searchMemories(query, turn.chatId, turn.isSelfChat, 10);
