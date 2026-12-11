@@ -25,14 +25,14 @@ MANO is owner-controlled by default: the linked account is always allowed. To le
 
 Group administration commands still require the sending account to be a WhatsApp group administrator. The linked MANO account must also be a group administrator for WhatsApp to accept changes such as renaming the group or removing a participant.
 
-Use `.help <namespace>` for a namespace-specific list, `!capabilities [namespace]` for registered action IDs, and `!search <terms>` to find commands. Current namespaces include `group`, `chat`, `msg`, `media`, `poll`, `contact`, `label`, `status`, `presence`, `settings`, `call`, and `event`. Sensitive and destructive actions queue a confirmation; send `.confirm` in the control chat within two minutes. `.pause` cancels pending confirmations and blocks outbound actions and notifications; `.resume` re-enables outbound delivery. `.mode quiet` and `.mode offline` suppress assistant replies and external writes; `.mode assistant` restores normal operation. Approval-first DM replies are off by default: enable one with `.reply confirm <exact-dm-chat-id>`, inspect `.reply pending`, then `.reply approve <draft-id>` or `.reply reject <draft-id>`. `.reply pause <chat-id>`, `.reply resume <chat-id>`, and `.reply off <chat-id>` manage a conversation. MANO never auto-sends replies.
+Use `.help <namespace>` for a namespace-specific list, `.capabilities [namespace]` for registered action IDs, and `.search <terms>` to find commands. Current namespaces include `group`, `chat`, `msg`, `media`, `poll`, `contact`, `label`, `status`, `presence`, `settings`, `call`, and `event`. Sensitive and destructive actions queue a confirmation; send `.confirm` in the control chat within two minutes. `.pause` cancels pending confirmations and blocks outbound actions and notifications; `.resume` re-enables outbound delivery. `.mode quiet` and `.mode offline` suppress assistant replies and external writes; `.mode assistant` restores normal operation. Approval-first DM replies are off by default: enable one with `.reply confirm <exact-dm-chat-id>`, inspect `.reply pending`, then `.reply approve <draft-id>` or `.reply reject <draft-id>`. `.reply pause <chat-id>`, `.reply resume <chat-id>`, and `.reply off <chat-id>` manage a conversation. MANO never auto-sends replies.
 
 ### Administrator diagnostics
 
 Run this from the linked account in the affected group:
 
 ```text
-!debug permissions
+.debug permissions
 ```
 
 It reports identity resolution, current participant/admin status, group-owner status, linked-account permissions, and the safe reason for any denial. Sensitive and destructive registry actions require `.confirm` in the same chat within two minutes.
