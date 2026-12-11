@@ -51,6 +51,25 @@ whatsapp = new WhatsappClientService(env, {
       );
       return;
     }
+    if (!message.isGroup && !message.isSelfChat) {
+      try {
+        const chatInfo = await raw.getChat();
+        const previous = await store.getContact(message.chatId);
+        await store.upsertContact({
+          chatId: message.chatId,
+          displayName: chatInfo.name || previous?.displayName || message.chatId,
+          aliases: previous?.aliases ?? [],
+          relationship: previous?.relationship ?? "",
+          preferences: previous?.preferences ?? [],
+          openLoops: previous?.openLoops ?? [],
+          notes: previous?.notes ?? [],
+          whatsappNumber: message.chatId.replace(/@c\\.us$/, ""),
+          lastInteractionAt: new Date(),
+        });
+      } catch (error) {
+        logger.debug({ err: error, chatId: message.chatId }, "Contact metadata sync skipped");
+      }
+    }
     const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
     const command = parseCommand(message.body, settings.commandPrefix);
     const controlCommand = Boolean(command && ["pause", "resume", "mode", "prefix", "wake"].includes(command.name));
