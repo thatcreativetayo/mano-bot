@@ -1,0 +1,129 @@
+import type { Store } from "../database/client.js";
+import type { TurnContext } from "./context.js";
+
+type ToolCall = { id: string; function: { name: string; arguments: string } };
+type ToolResult = { tool_call_id: string; role: "tool"; name: string; content: string };
+
+const tools = [
+  {
+    type: "function",
+    function: {
+      name: "memory_search",
+      description: "Search the owner's saved memories. In shared chats, results are restricted to that chat and global owner memories.",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "memory_remember",
+      description: "Save a fact only when the owner explicitly asks MANO to remember it. Shared-chat facts are scoped to that chat.",
+      parameters: { type: "object", properties: { content: { type: "string" }, kind: { type: "string", enum: ["profile", "preference", "relationship", "decision", "instruction", "episode", "note"] } }, required: ["content", "kind"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "memory_forget",
+      description: "Forget matching saved memories in the current permitted scope. In shared chats, only forget memories scoped to that chat; global memory changes require self-chat.",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_create",
+      description: "Create a private reminder/task in the owner's task list. Use only when the owner clearly asks to create or remember a task. dueAt must be an ISO-8601 timestamp or null.",
+      parameters: { type: "object", properties: { title: { type: "string" }, dueAt: { type: ["string", "null"], description: "ISO-8601 timestamp, or null if no due date was specified." }, notes: { type: "string" } }, required: ["title", "dueAt"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_list",
+      description: "List the owner's open tasks and reminders.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_complete",
+      description: "Mark one of the owner's tasks complete using its exact task ID.",
+      parameters: { type: "object", properties: { taskId: { type: "string" } }, required: ["taskId"], additionalProperties: false },
+    },
+  },
+];
+
+function parseArgs(raw: string): Record<string, unknown> {
+  const value: unknown = JSON.parse(raw);
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Tool arguments must be a JSON object.");
+  return value as Record<string, unknown>;
+}
+function requiredString(args: Record<string, unknown>, key: string, max = 2000): string {
+  const value = args[key];
+  if (typeof value !== "string" || !value.trim() || value.length > max) throw new Error(`Invalid ${key}.`);
+  return value.trim();
+}
+
+export class ToolRuntime {
+  constructor(private store: Store) {}
+  definitions() { return tools; }
+
+  async execute(calls: ToolCall[], turn: TurnContext): Promise<ToolResult[]> {
+    const results: ToolResult[] = [];
+    for (const call of calls) {
+      let content: string;
+      try {
+        const args = parseArgs(call.function.arguments);
+        switch (call.function.name) {
+          case "memory_search": {
+            const query = requiredString(args, "query", 500);
+            const found = await this.store.searchMemories(query, turn.chatId, turn.isSelfChat, 10);
+            content = found.length ? JSON.stringify(found.map(({id,kind,content,confidence,createdAt}) => ({id,kind,content,confidence,createdAt}))) : "No matching memories.";
+            break;
+          }
+          case "memory_remember": {
+            const text = requiredString(args, "content");
+            const kind = requiredString(args, "kind", 30);
+            if (!["profile","preference","relationship","decision","instruction","episode","note"].includes(kind)) throw new Error("Unsupported memory kind.");
+            const id = await this.store.remember(text, kind as "profile" | "preference" | "relationship" | "decision" | "instruction" | "episode" | "note", turn.isSelfChat ? null : turn.chatId);
+            content = `Saved memory ${id}.`;
+            break;
+          }
+          case "memory_forget": {
+            const query = requiredString(args, "query", 500);
+            const deleted = await this.store.forgetMemories(query, turn.chatId, turn.isSelfChat);
+            content = deleted ? `Forgot ${deleted} matching memory record(s).` : "No matching memory found.";
+            break;
+          }
+          case "task_create": {
+            const title = requiredString(args, "title", 300);
+            const dueAt = args.dueAt;
+            if (dueAt !== null && (typeof dueAt !== "string" || Number.isNaN(Date.parse(dueAt)))) throw new Error("dueAt must be a valid ISO-8601 timestamp or null.");
+            const notes = typeof args.notes === "string" ? args.notes.slice(0, 2000) : "";
+            const id = await this.store.createTask(title, dueAt ? new Date(dueAt as string) : null, notes, turn.chatId);
+            content = `Created task ${id}.`;
+            break;
+          }
+          case "task_list": {
+            const tasks = await this.store.listTasks(20);
+            content = tasks.length ? JSON.stringify(tasks.map(({id,title,dueAt,status}) => ({id,title,dueAt,status}))) : "No open tasks.";
+            break;
+          }
+          case "task_complete": {
+            const id = requiredString(args, "taskId", 100);
+            content = await this.store.completeTask(id) ? `Completed task ${id}.` : "Task not found or already completed.";
+            break;
+          }
+          default:
+            throw new Error("Tool is not registered.");
+        }
+      } catch (error) {
+        content = `Tool failed: ${error instanceof Error ? error.message : "unknown error"}`;
+      }
+      results.push({ tool_call_id: call.id, role: "tool", name: call.function.name, content });
+    }
+    return results;
+  }
+}
