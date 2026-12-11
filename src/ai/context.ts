@@ -3,6 +3,7 @@ import type { Store, StoredMessage, MemoryRecord } from "../database/client.js";
 export type TurnContext = {
   chatId: string;
   isSelfChat: boolean;
+  ownerInvoked: boolean;
 };
 
 const BASE_RULES = [
