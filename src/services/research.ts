@@ -29,6 +29,7 @@ export class ResearchScheduler {
     if (this.running) return;
     this.running = true;
     try {
+      await this.store.recoverStaleResearchJobs();
       const notifications = await this.store.pendingResearchNotifications();
       for (const item of notifications) {
         const message = item.status === "completed"
