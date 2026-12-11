@@ -4,6 +4,7 @@ import type { ActionContext } from "../whatsapp/actions/types.js";
 import { namespaceActions } from "../whatsapp/actions/registry.js";
 import { executeAgentAction } from "../commands/registry.js";
 import { fetchPublicUrl } from "./url-fetch.js";
+import { embedText } from "./embeddings.js";
 
 type ToolCall = { id: string; function: { name: string; arguments: string } };
 type ToolResult = { tool_call_id: string; role: "tool"; name: string; content: string };
@@ -196,7 +197,9 @@ export class ToolRuntime {
           }
           case "memory_search": {
             const query = requiredString(args, "query", 500);
-            const found = await this.store.searchMemories(query, turn.chatId, turn.isSelfChat, 10);
+            let vector: number[] | undefined;
+            try { vector = await embedText(this.env, query); } catch { /* lexical fallback */ }
+            const found = await this.store.searchMemories(query, turn.chatId, turn.isSelfChat, 10, vector, this.env.OPENROUTER_EMBEDDING_MODEL);
             content = found.length ? JSON.stringify(found.map(({id,kind,content,confidence,createdAt,sourceChatId,sourceMessageId}) => ({id,kind,content,confidence,createdAt,sourceChatId,sourceMessageId}))) : "No matching memories.";
             break;
           }
@@ -205,7 +208,9 @@ export class ToolRuntime {
             const text = requiredString(args, "content");
             const kind = requiredString(args, "kind", 30);
             if (!["profile","preference","relationship","decision","instruction","episode","note"].includes(kind)) throw new Error("Unsupported memory kind.");
-            const id = await this.store.remember(text, kind as "profile" | "preference" | "relationship" | "decision" | "instruction" | "episode" | "note", turn.isSelfChat ? null : turn.chatId, turn.chatId, turn.messageId);
+            let vector: number[] | undefined;
+            try { vector = await embedText(this.env, text); } catch { /* lexical fallback */ }
+            const id = await this.store.remember(text, kind, turn.isSelfChat ? null : turn.chatId, turn.chatId, turn.messageId, vector, this.env.OPENROUTER_EMBEDDING_MODEL);
             content = `Saved memory ${id}.`;
             break;
           }
@@ -238,7 +243,11 @@ export class ToolRuntime {
             const id = requiredString(args, "proposalId", 100);
             const decision = requiredString(args, "decision", 10);
             if (decision !== "approve" && decision !== "reject") throw new Error("Decision must be approve or reject.");
-            content = await this.store.reviewMemoryProposal(id, decision) ? "Proposal " + decision + "d." : "Proposal not found or already reviewed.";
+            const proposal = await this.store.getMemoryProposal(id);
+            if (!proposal) { content = "Proposal not found or already reviewed."; break; }
+            let vector: number[] | undefined;
+            if (decision === "approve") { try { vector = await embedText(this.env, proposal.content); } catch { /* lexical fallback */ } }
+            content = await this.store.reviewMemoryProposal(id, decision, vector, this.env.OPENROUTER_EMBEDDING_MODEL) ? "Proposal " + decision + "d." : "Proposal not found or already reviewed.";
             break;
           }
           case "contact_search": {
