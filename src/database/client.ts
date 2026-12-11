@@ -104,6 +104,7 @@ export class Store {
       this.jobs.createIndex({ id: 1 }, { unique: true }),
       this.replyPolicies.createIndex({ chatId: 1 }, { unique: true }),
       this.pendingReplies.createIndex({ id: 1 }, { unique: true }),
+      this.pendingReplies.createIndex({ chatId: 1, inboundMessageId: 1 }, { unique: true }),
       this.pendingReplies.createIndex({ status: 1, createdAt: -1 }),
     ]);
   }
