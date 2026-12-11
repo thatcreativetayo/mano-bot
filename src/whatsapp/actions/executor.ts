@@ -26,7 +26,7 @@ export class ActionExecutor {
         context,
         expiresAt: Date.now() + 120_000,
       });
-      return `Confirmation required for ${action.id}. Send !confirm within 2 minutes.`;
+      return `Confirmation required for ${action.id}. Preview: ${args.slice(0, 240) || "(no arguments)"}. Send !confirm in this chat within 2 minutes to proceed.`;
     }
     return action.execute(context, args);
   }
