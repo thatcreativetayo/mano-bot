@@ -37,6 +37,25 @@ whatsapp = new WhatsappClientService(env, {
   onStatus: () => undefined,
   onMessage: async (message, raw, group) => {
     if (!message.body && !(message.isSelfChat && message.hasMedia)) return;
+    if (!message.isGroup && !message.isSelfChat) {
+      try {
+        const chatInfo = await raw.getChat();
+        const previous = await store.getContact(message.chatId);
+        await store.upsertContact({
+          chatId: message.chatId,
+          displayName: chatInfo.name || previous?.displayName || message.chatId,
+          aliases: previous?.aliases ?? [],
+          relationship: previous?.relationship ?? "",
+          preferences: previous?.preferences ?? [],
+          openLoops: previous?.openLoops ?? [],
+          notes: previous?.notes ?? [],
+          whatsappNumber: message.chatId.replace(/@c\.us$/, ""),
+          lastInteractionAt: new Date(),
+        });
+      } catch (error) {
+        logger.debug({ err: error, chatId: message.chatId }, "Inbound contact metadata sync skipped");
+      }
+    }
     const senderAllowed =
       message.fromMe ||
       (message.isGroup &&
