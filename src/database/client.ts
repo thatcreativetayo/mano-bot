@@ -268,7 +268,23 @@ export class Store {
     return ranked.slice(0, Math.min(Math.max(limit, 1), 25)).map((item) => item.memory);
   }
 
-  async forgetMemories(query: string, chatId: string, isSelfChat: boolean) {
+
+  async correctMemory(id: string, content: string, embedding?: number[], embeddingModel?: string) {
+    const result = await this.memories.updateOne({ id }, { $set: { content: content.slice(0, 2000), embedding, embeddingModel, updatedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
+  async pinMemory(id: string, pinned: boolean) {
+    const result = await this.memories.updateOne({ id }, { $set: { pinned, updatedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
+  async exportMemories() {
+    return this.memories.find({}).sort({ scopeChatId: 1, createdAt: -1 }).limit(5000).toArray();
+  }
+  async wipeMemories() {
+    const [memories, proposals] = await Promise.all([this.memories.deleteMany({}), this.proposals.deleteMany({})]);
+    return { memories: memories.deletedCount, proposals: proposals.deletedCount };
+  }
+\n  async forgetMemories(query: string, chatId: string, isSelfChat: boolean) {
     const scope = isSelfChat ? {} : { scopeChatId: chatId };
     const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
     if (!terms.length) return 0;
