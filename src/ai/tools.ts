@@ -120,7 +120,7 @@ const tools = [
     function: {
       name: "task_create",
       description: "Create a private reminder/task in the owner's task list. Use only when the owner clearly asks to create or remember a task. Convert relative times from OWNER LOCAL TIME into a UTC ISO-8601 timestamp; use null when no due date was specified.",
-      parameters: { type: "object", properties: { title: { type: "string" }, dueAt: { type: ["string", "null"], description: "ISO-8601 timestamp, or null if no due date was specified." }, notes: { type: "string" } }, required: ["title", "dueAt"], additionalProperties: false },
+      parameters: { type: "object", properties: { title: { type: "string" }, dueAt: { type: ["string", "null"], description: "ISO-8601 timestamp, or null if no due date was specified." }, notes: { type: "string" }, recurrence: { type: "string", enum: ["daily", "weekly", "weekdays"] } }, required: ["title", "dueAt"], additionalProperties: false },
     },
   },
   {
@@ -129,6 +129,22 @@ const tools = [
       name: "task_list",
       description: "List the owner's open tasks and reminders.",
       parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_snooze",
+      description: "Snooze an open task until an exact ISO-8601 timestamp. Use owner local time to calculate the timestamp.",
+      parameters: { type: "object", properties: { taskId: { type: "string" }, dueAt: { type: "string" } }, required: ["taskId", "dueAt"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "task_cancel",
+      description: "Cancel an open task using its exact task ID.",
+      parameters: { type: "object", properties: { taskId: { type: "string" } }, required: ["taskId"], additionalProperties: false },
     },
   },
   {
@@ -275,7 +291,9 @@ export class ToolRuntime {
             const dueAt = args.dueAt;
             if (dueAt !== null && (typeof dueAt !== "string" || Number.isNaN(Date.parse(dueAt)))) throw new Error("dueAt must be a valid ISO-8601 timestamp or null.");
             const notes = typeof args.notes === "string" ? args.notes.slice(0, 2000) : "";
-            const id = await this.store.createTask(title, dueAt ? new Date(dueAt as string) : null, notes, turn.chatId);
+            const recurrence = args.recurrence;
+            if (recurrence !== undefined && !["daily", "weekly", "weekdays"].includes(String(recurrence))) throw new Error("Unsupported recurrence.");
+            const id = await this.store.createTask(title, dueAt ? new Date(dueAt as string) : null, notes, turn.chatId, recurrence as "daily" | "weekly" | "weekdays" | undefined);
             content = `Created task ${id}.`;
             break;
           }
@@ -283,6 +301,20 @@ export class ToolRuntime {
             if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("The private task list is only available in self-chat.");
             const tasks = await this.store.listTasks(20);
             content = tasks.length ? JSON.stringify(tasks.map(({id,title,dueAt,status}) => ({id,title,dueAt,status}))) : "No open tasks.";
+            break;
+          }
+          case "task_snooze": {
+            if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("Private tasks can only be snoozed from self-chat.");
+            const id = requiredString(args, "taskId", 100);
+            const dueAt = requiredString(args, "dueAt", 80);
+            if (Number.isNaN(Date.parse(dueAt)) || Date.parse(dueAt) <= Date.now()) throw new Error("Snooze time must be a future ISO-8601 timestamp.");
+            content = await this.store.snoozeTask(id, new Date(dueAt)) ? "Snoozed task " + id + "." : "Task not found or already closed.";
+            break;
+          }
+          case "task_cancel": {
+            if (!turn.ownerInvoked || !turn.isSelfChat) throw new Error("Private tasks can only be cancelled from self-chat.");
+            const id = requiredString(args, "taskId", 100);
+            content = await this.store.cancelTask(id) ? "Cancelled task " + id + "." : "Task not found or already closed.";
             break;
           }
           case "task_complete": {
