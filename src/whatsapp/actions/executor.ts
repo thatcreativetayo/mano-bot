@@ -16,6 +16,7 @@ export class ActionExecutor {
     args: string,
     authorize: () => Promise<void>,
     confirmationChatId = context.message.chatId,
+    confirmationPreview = args,
   ) {
     await authorize();
     if (action.risk === "sensitive" || action.risk === "destructive") {
@@ -26,7 +27,7 @@ export class ActionExecutor {
         context,
         expiresAt: Date.now() + 120_000,
       });
-      return `Confirmation required for ${action.id}. Preview: ${args.slice(0, 240) || "(no arguments)"}. Send !confirm in this chat within 2 minutes to proceed.`;
+      return `Confirmation required for ${action.id}. Preview: ${confirmationPreview.slice(0, 300) || "(no arguments)"}. Send !confirm in this chat within 2 minutes to proceed.`;
     }
     return action.execute(context, args);
   }
