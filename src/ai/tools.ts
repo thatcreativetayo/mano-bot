@@ -210,8 +210,9 @@ export class ToolRuntime {
             if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Contact dossiers can only be changed in private self-chat.");
             const chatId = requiredString(args, "chatId", 160);
             if (!/@(c\.us|g\.us)$/.test(chatId)) throw new Error("Provide an exact WhatsApp DM or group chat ID.");
-            const list = (key: string) => Array.isArray(args[key]) ? (args[key] as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 20).map((x) => x.slice(0, 300)) : [];
-            await this.store.upsertContact({ chatId, displayName: requiredString(args, "displayName", 120), aliases: list("aliases"), relationship: typeof args.relationship === "string" ? args.relationship.slice(0, 300) : "", preferences: list("preferences"), openLoops: list("openLoops"), notes: list("notes") });
+            const existing = await this.store.getContact(chatId);
+            const list = (key: string, previous: string[] = []) => Array.isArray(args[key]) ? (args[key] as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 20).map((x) => x.slice(0, 300)) : previous;
+            await this.store.upsertContact({ chatId, displayName: requiredString(args, "displayName", 120), aliases: list("aliases", existing?.aliases), relationship: typeof args.relationship === "string" ? args.relationship.slice(0, 300) : existing?.relationship ?? "", preferences: list("preferences", existing?.preferences), openLoops: list("openLoops", existing?.openLoops), notes: list("notes", existing?.notes) });
             content = "Contact dossier updated for " + chatId + ".";
             break;
           }
