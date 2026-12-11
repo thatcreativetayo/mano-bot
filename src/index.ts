@@ -161,6 +161,7 @@ whatsapp = new WhatsappClientService(env, {
     }
     const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
     const command = parseCommand(message.body, settings.commandPrefix);
+    if (message.fromMe && !message.isSelfChat && !message.isGroup && !command) await store.supersedePendingReplies(message.chatId);
     const controlCommand = Boolean(command && ["pause", "resume", "mode", "prefix", "wake"].includes(command.name));
     if (settings.mode === "offline" && !(command && (command.name === "resume" || (command.name === "mode" && command.args === "assistant")))) return;
     if (settings.mode === "command" && !command) return;
@@ -579,6 +580,10 @@ whatsapp = new WhatsappClientService(env, {
         if (finalSettings.outboundPaused || ["quiet", "offline"].includes(finalSettings.mode) || finalPolicy.mode !== "confirm" || finalPolicy.paused) {
           await store.resetPendingReply(id);
           await reply("Cannot send: the global or conversation policy changed before delivery.");
+          return;
+        }
+        if (!await store.isPendingReplySending(id)) {
+          await reply("This draft was superseded by a newer message and cannot be sent.");
           return;
         }
         try {
