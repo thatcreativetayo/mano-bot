@@ -57,7 +57,9 @@ export async function executeAgentAction(
 
   let actionContext = context;
   if (targetChatId) {
-    const target = await context.client.getChatById(targetChatId);
+    const cachedChats = await context.client.getChats();
+    const target = cachedChats.find((chat) => chat.id._serialized === targetChatId);
+    if (!target) throw new Error("Target chat ID must match an existing WhatsApp chat returned by MANO.");
     let group: GroupInfo | undefined;
     if (target.isGroup) {
       const metadata = target as import("whatsapp-web.js").GroupChat;
