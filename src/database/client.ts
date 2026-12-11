@@ -439,11 +439,13 @@ export class Store {
       .sort({ dueAt: 1 }).limit(25).toArray();
   }
 
-  async markTaskReminded(id: string) {
-    const task = await this.tasks.findOne({ id, status: "open", remindedAt: { $exists: false } });
+  async markTaskReminded(id: string, deliveredDueAt: Date | null) {
+    if (!deliveredDueAt) return;
+    const occurrence = { id, status: "open" as const, dueAt: deliveredDueAt, remindedAt: { $exists: false } };
+    const task = await this.tasks.findOne(occurrence);
     if (!task) return;
     if (!task.recurrence || !task.dueAt) {
-      await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { remindedAt: new Date() } });
+      await this.tasks.updateOne(occurrence, { $set: { remindedAt: new Date() } });
       return;
     }
     const next = new Date(task.dueAt);
@@ -451,7 +453,7 @@ export class Store {
       next.setUTCDate(next.getUTCDate() + (task.recurrence === "weekly" ? 7 : 1));
       if (task.recurrence === "weekdays" && [0, 6].includes(next.getUTCDay())) next.setUTCDate(next.getUTCDate() + (next.getUTCDay() === 6 ? 2 : 1));
     } while (next <= new Date());
-    await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { dueAt: next }, $unset: { remindedAt: "" } });
+    await this.tasks.updateOne(occurrence, { $set: { dueAt: next }, $unset: { remindedAt: "" } });
   }
 
   async snoozeTask(id: string, dueAt: Date) {
