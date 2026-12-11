@@ -199,6 +199,8 @@ export class Store {
   async listMemoryProposals(isSelfChat: boolean, chatId: string, limit = 20) {
     return this.proposals.find({ status: "pending", ...(isSelfChat ? {} : { scopeChatId: chatId }) }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
   }
+  async getMemoryProposal(id: string) { return this.proposals.findOne({ id, status: "pending" }); }
+
   async reviewMemoryProposal(id: string, decision: "approve" | "reject", embedding?: number[], embeddingModel?: string) {
     const proposal = await this.proposals.findOne({ id, status: "pending" });
     if (!proposal) return false;
