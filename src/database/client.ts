@@ -112,12 +112,21 @@ export class Store {
   }
 
   async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10): Promise<MemoryRecord[]> {
-    const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
+    const terms = query.toLowerCase().trim().split(/\\s+/).filter((term) => term.length > 1).slice(0, 12);
     const filter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
-    if (terms.length) {
-      filter.$or = terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } }));
-    }
-    return this.memories.find(filter).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 25)).toArray();
+    if (terms.length) filter.$or = terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } }));
+    const candidates = await this.memories.find(filter).sort({ createdAt: -1 }).limit(300).toArray();
+    if (!terms.length) return candidates.slice(0, Math.min(Math.max(limit, 1), 25));
+    const phrase = query.toLowerCase().trim();
+    const ranked = candidates.map((memory) => {
+      const value = memory.content.toLowerCase();
+      const matches = terms.filter((term) => value.includes(term)).length;
+      const recencyDays = Math.max(0, (Date.now() - memory.updatedAt.getTime()) / 86_400_000);
+      const recency = 1 / (1 + recencyDays / 45);
+      const phraseBoost = phrase.length > 3 && value.includes(phrase) ? 2 : 0;
+      return { memory, score: matches / terms.length * 5 + phraseBoost + recency * 0.35 + memory.confidence * 0.15 };
+    }).filter((item) => item.score > 0).sort((a, b) => b.score - a.score);
+    return ranked.slice(0, Math.min(Math.max(limit, 1), 25)).map((item) => item.memory);
   }
 
   async forgetMemories(query: string, chatId: string, isSelfChat: boolean) {
