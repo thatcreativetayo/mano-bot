@@ -5,6 +5,7 @@ export type TurnContext = {
   isSelfChat: boolean;
   ownerInvoked: boolean;
   messageId?: string;
+  query?: string;
 };
 
 const BASE_RULES = [
@@ -30,7 +31,7 @@ export class ContextManager {
   }> {
     const [history, memories] = await Promise.all([
       this.store.history(turn.chatId, 16),
-      this.store.searchMemories("", turn.chatId, turn.isSelfChat, 8),
+      this.store.searchMemories(turn.query ?? "", turn.chatId, turn.isSelfChat, 8),
     ]);
     const now = new Date();
     const localNow = new Intl.DateTimeFormat("en-NG", {
