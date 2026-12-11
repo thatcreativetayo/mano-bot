@@ -175,8 +175,13 @@ whatsapp = new WhatsappClientService(env, {
     }
   },
 });
-const reminders = new ReminderScheduler(store, (text) => whatsapp.sendToSelf(text), env.OWNER_TIMEZONE);
-const research = new ResearchScheduler(env, store, (text) => whatsapp.sendToSelf(text));
+const deliverToOwner = async (text: string) => {
+  const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
+  if (settings.outboundPaused || settings.mode === "quiet" || settings.mode === "offline") throw new Error("Owner notifications are currently paused by MANO mode.");
+  await whatsapp.sendToSelf(text);
+};
+const reminders = new ReminderScheduler(store, deliverToOwner, env.OWNER_TIMEZONE);
+const research = new ResearchScheduler(env, store, deliverToOwner);
 reminders.start();
 research.start();
 const server = createServer(env, () => whatsapp.getStatus(), startedAt);
