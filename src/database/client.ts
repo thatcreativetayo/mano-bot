@@ -270,7 +270,7 @@ export class Store {
   }
 
   async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10, queryEmbedding?: number[], embeddingModel?: string): Promise<MemoryRecord[]> {
-    const terms = query.toLowerCase().trim().split(/\\s+/).filter((term) => term.length > 1).slice(0, 12);
+    const terms = query.toLowerCase().trim().split(/\s+/).filter((term) => term.length > 1).slice(0, 12);
     const filter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
     if (terms.length) filter.$or = terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } }));
     const candidates = await this.memories.find(filter).sort({ createdAt: -1 }).limit(300).toArray();
@@ -323,6 +323,18 @@ export class Store {
   async upsertContact(input: Omit<ContactRecord, "updatedAt">) {
     await this.contacts.updateOne({ chatId: input.chatId }, { $set: { ...input, updatedAt: new Date() } }, { upsert: true });
     return this.contacts.findOne({ chatId: input.chatId });
+  }
+  async touchContactMetadata(chatId: string, displayName: string, whatsappNumber: string) {
+    const now = new Date();
+    await this.contacts.updateOne(
+      { chatId },
+      {
+        $set: { displayName, whatsappNumber, lastInteractionAt: now, updatedAt: now },
+        $setOnInsert: { aliases: [], relationship: "", preferences: [], openLoops: [], notes: [] },
+      },
+      { upsert: true },
+    );
+    return this.contacts.findOne({ chatId });
   }
   async getContact(chatId: string) { return this.contacts.findOne({ chatId }); }
   async searchContacts(query: string, limit = 10) {
