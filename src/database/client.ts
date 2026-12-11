@@ -28,6 +28,7 @@ export type MemoryProposal = {
   status: "pending" | "approved" | "rejected"; createdAt: Date; reviewedAt?: Date;
 };
 export type ReplyPolicy = { chatId: string; mode: "off" | "confirm"; paused: boolean; updatedAt: Date };
+export type WatchPolicy = { chatId: string; enabled: boolean; updatedAt: Date };
 export type PendingReply = { id: string; chatId: string; inboundMessageId: string; draft: string; status: "pending" | "sending" | "approved" | "rejected" | "cancelled"; createdAt: Date; resolvedAt?: Date };
 export type ResearchJob = {
   id: string; prompt: string; sourceUrls: string[]; status: "pending" | "running" | "completed" | "failed" | "cancelled";
@@ -70,6 +71,7 @@ export class Store {
   private settings: Collection<OwnerSettings>;
   private replyPolicies: Collection<ReplyPolicy>;
   private pendingReplies: Collection<PendingReply>;
+  private watches: Collection<WatchPolicy>;
 
   constructor(uri: string, databaseName: string) {
     this.client = new MongoClient(uri);
@@ -86,6 +88,7 @@ export class Store {
     this.settings = database.collection<OwnerSettings>("owner_settings");
     this.replyPolicies = database.collection<ReplyPolicy>("reply_policies");
     this.pendingReplies = database.collection<PendingReply>("pending_replies");
+    this.watches = database.collection<WatchPolicy>("chat_watches");
   }
 
   async connect() {
@@ -106,10 +109,23 @@ export class Store {
       this.pendingReplies.createIndex({ id: 1 }, { unique: true }),
       this.pendingReplies.createIndex({ chatId: 1, inboundMessageId: 1 }, { unique: true }),
       this.pendingReplies.createIndex({ status: 1, createdAt: -1 }),
+      this.watches.createIndex({ chatId: 1 }, { unique: true }),
     ]);
   }
 
 
+
+
+  async setWatch(chatId: string, enabled: boolean) {
+    await this.watches.updateOne({ chatId }, { $set: { chatId, enabled, updatedAt: new Date() } }, { upsert: true });
+    return this.getWatch(chatId);
+  }
+  async getWatch(chatId: string) {
+    return (await this.watches.findOne({ chatId }))?.enabled ?? false;
+  }
+  async listWatches() {
+    return this.watches.find({ enabled: true }).sort({ updatedAt: -1 }).toArray();
+  }
 
   async getReplyPolicy(chatId: string) {
     return (await this.replyPolicies.findOne({ chatId })) ?? { chatId, mode: "off" as const, paused: false, updatedAt: new Date() };
