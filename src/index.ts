@@ -4,7 +4,7 @@ import { OpenRouter } from "./ai/openrouter.js";
 import { Cooldowns } from "./services/cooldown.js";
 import { isAllowedSender } from "./services/permissions.js";
 import { parseCommand } from "./commands/parser.js";
-import { executeCommand } from "./commands/registry.js";
+import { executeCommand, cancelPendingActions } from "./commands/registry.js";
 import { WhatsappClientService } from "./whatsapp/client.js";
 import { createServer } from "./server/app.js";
 import { logger } from "./utils/logger.js";
@@ -92,6 +92,7 @@ whatsapp = new WhatsappClientService(env, {
     };
     if (command && message.fromMe) {
       if (command.name === "pause") {
+        cancelPendingActions();
         await store.updateOwnerSettings({ outboundPaused: true });
         await whatsapp.sendToSelf("MANO outbound is paused. No replies, reminders, or background notifications will be sent until .resume.");
         return;
