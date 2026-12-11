@@ -19,6 +19,7 @@ const env = loadEnv(),
   store = new Store(env.MONGODB_URI, env.MONGODB_DATABASE),
   ai = new OpenRouter(env, store),
   cooldowns = new Cooldowns();
+const replyGenerations = new Map<string, string>();
 try {
   await store.connect();
 } catch (error) {
@@ -36,6 +37,10 @@ let whatsapp: WhatsappClientService;
 whatsapp = new WhatsappClientService(env, {
   onStatus: () => undefined,
   onMessage: async (message, raw, group) => {
+    if (!message.isGroup && !message.isSelfChat && message.body.trim()) {
+      replyGenerations.set(message.chatId, message.id);
+      if (replyGenerations.size > 1000) replyGenerations.delete(replyGenerations.keys().next().value!);
+    }
     if (!message.body && !(message.isSelfChat && message.hasMedia)) return;
     if (!message.isGroup && !message.isSelfChat) {
       try {
@@ -118,6 +123,7 @@ whatsapp = new WhatsappClientService(env, {
               undefined,
               false,
             );
+            if (replyGenerations.get(message.chatId) !== message.id) return;
             const latestSettings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
             const latestPolicy = await store.getReplyPolicy(message.chatId);
             if (latestSettings.outboundPaused || ["quiet", "offline"].includes(latestSettings.mode) || latestPolicy.mode !== "confirm" || latestPolicy.paused) return;
@@ -150,7 +156,10 @@ whatsapp = new WhatsappClientService(env, {
     }
     const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
     const command = parseCommand(message.body, settings.commandPrefix);
-    if (message.fromMe && !message.isSelfChat && !message.isGroup && !command) await store.supersedePendingReplies(message.chatId);
+    if (message.fromMe && !message.isSelfChat && !message.isGroup) {
+      replyGenerations.set(message.chatId, message.id);
+      await store.supersedePendingReplies(message.chatId);
+    }
     const controlCommand = Boolean(command && ["pause", "resume", "mode", "prefix", "wake"].includes(command.name));
     if (settings.mode === "offline" && !(command && (command.name === "resume" || (command.name === "mode" && command.args === "assistant")))) return;
     if (settings.mode === "command" && !command) return;
