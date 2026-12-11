@@ -28,7 +28,7 @@ export type MemoryProposal = {
   status: "pending" | "approved" | "rejected"; createdAt: Date; reviewedAt?: Date;
 };
 export type ReplyPolicy = { chatId: string; mode: "off" | "confirm"; paused: boolean; updatedAt: Date };
-export type PendingReply = { id: string; chatId: string; inboundMessageId: string; draft: string; status: "pending" | "approved" | "rejected" | "cancelled"; createdAt: Date; resolvedAt?: Date };
+export type PendingReply = { id: string; chatId: string; inboundMessageId: string; draft: string; status: "pending" | "sending" | "approved" | "rejected" | "cancelled"; createdAt: Date; resolvedAt?: Date };
 export type ResearchJob = {
   id: string; prompt: string; sourceUrls: string[]; status: "pending" | "running" | "completed" | "failed" | "cancelled";
   result?: string; error?: string; createdAt: Date; updatedAt: Date; completedAt?: Date; notifiedAt?: Date;
@@ -127,9 +127,21 @@ export class Store {
   async listPendingReplies(limit = 20) {
     return this.pendingReplies.find({ status: "pending" }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
   }
-  async getPendingReply(id: string) { return this.pendingReplies.findOne({ id, status: "pending" }); }
+  async getPendingReply(id: string) {
+    return this.pendingReplies.findOne({ id, status: "pending", createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) } });
+  }
+  async claimPendingReply(id: string) {
+    return this.pendingReplies.findOneAndUpdate(
+      { id, status: "pending", createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) } },
+      { $set: { status: "sending" } },
+      { returnDocument: "after" },
+    );
+  }
+  async resetPendingReply(id: string) {
+    await this.pendingReplies.updateOne({ id, status: "sending" }, { $set: { status: "pending" } });
+  }
   async resolvePendingReply(id: string, status: "approved" | "rejected") {
-    const result = await this.pendingReplies.updateOne({ id, status: "pending" }, { $set: { status, resolvedAt: new Date() } });
+    const result = await this.pendingReplies.updateOne({ id, status: { $in: ["pending", "sending"] } }, { $set: { status, resolvedAt: new Date() } });
     return result.modifiedCount > 0;
   }
 
