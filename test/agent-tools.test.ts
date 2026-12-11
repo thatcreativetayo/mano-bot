@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { ToolRuntime } from "../src/ai/tools.js";
 import type { Store } from "../src/database/client.js";
+import type { Env } from "../src/config/env.js";
 
 describe("MANO agent tool availability", () => {
-  const runtime = new ToolRuntime({} as Store);
+  const runtime = new ToolRuntime({} as Store, { OPENROUTER_API_KEY: "test", OPENROUTER_EMBEDDING_MODEL: "", BOT_NAME: "MANO" } as Env);
 
   it("keeps private task and WhatsApp action tools out of shared chats", () => {
     const names = runtime.definitions({ chatId: "group@g.us", isSelfChat: false, ownerInvoked: false })
@@ -25,6 +26,8 @@ describe("MANO agent tool availability", () => {
     const names = runtime.definitions({ chatId: "self", isSelfChat: true, ownerInvoked: true })
       .map((tool) => tool.function.name);
     expect(names).toContain("task_create");
+    expect(names).toContain("task_snooze");
+    expect(names).toContain("task_cancel");
     expect(names).toContain("whatsapp_action");
     expect(names).toContain("contact_search");
     expect(names).toContain("contact_update");
