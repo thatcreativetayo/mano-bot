@@ -8,6 +8,7 @@ import { executeCommand } from "./commands/registry.js";
 import { WhatsappClientService } from "./whatsapp/client.js";
 import { createServer } from "./server/app.js";
 import { logger } from "./utils/logger.js";
+import { ReminderScheduler } from "./services/reminders.js";
 
 const env = loadEnv(),
   startedAt = Date.now(),
@@ -101,12 +102,15 @@ whatsapp = new WhatsappClientService(env, {
     if (prompt) await reply(await ai.ask(message.chatId, prompt, message.isSelfChat, message.fromMe, { client: whatsapp.getRawClient(), message, raw, group }));
   },
 });
+const reminders = new ReminderScheduler(store, (text) => whatsapp.sendToSelf(text), env.OWNER_TIMEZONE);
+reminders.start();
 const server = createServer(env, () => whatsapp.getStatus(), startedAt);
 await server.listen({ port: env.PORT, host: "127.0.0.1" });
 logger.info({ port: env.PORT }, "Health endpoint started");
 await whatsapp.initialize();
 const stop = async () => {
   logger.info("Shutting down");
+  reminders.stop();
   await whatsapp.shutdown();
   await server.close();
   store.close();
