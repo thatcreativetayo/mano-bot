@@ -14,8 +14,8 @@ const tools = [
     type: "function",
     function: {
       name: "research_job_create",
-      description: "Start a durable background research job using public URLs explicitly supplied by the owner. The result is delivered to private self-chat when complete. Do not invent URLs or claim live web search.",
-      parameters: { type: "object", properties: { prompt: { type: "string" }, sourceUrls: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5 } }, required: ["prompt", "sourceUrls"], additionalProperties: false },
+      description: "Start a durable background research job. If public source URLs are supplied, fetch those exact URLs; otherwise use configured Tavily public web search. The result is delivered to private self-chat.",
+      parameters: { type: "object", properties: { prompt: { type: "string" }, sourceUrls: { type: "array", items: { type: "string" }, minItems: 1, maxItems: 5 } }, required: ["prompt"], additionalProperties: false },
     },
   },
   {
@@ -276,9 +276,10 @@ export class ToolRuntime {
           case "research_job_create": {
             if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Background research jobs can only be started in private self-chat.");
             const prompt = requiredString(args, "prompt", 1000);
-            if (!Array.isArray(args.sourceUrls) || args.sourceUrls.length < 1 || args.sourceUrls.length > 5 || args.sourceUrls.some((url) => typeof url !== "string" || url.length > 2048)) throw new Error("Provide between one and five public source URLs.");
-            const urls = args.sourceUrls as string[];
-            const id = await this.store.createResearchJob(prompt, urls);
+            const urls = args.sourceUrls === undefined ? [] : args.sourceUrls;
+            if (!Array.isArray(urls) || urls.length > 5 || urls.some((url) => typeof url !== "string" || url.length > 2048)) throw new Error("Provide at most five public source URLs.");
+            if (!urls.length && !this.env.TAVILY_API_KEY) throw new Error("Autonomous web search is not configured. Add TAVILY_API_KEY or supply public source URLs.");
+            const id = await this.store.createResearchJob(prompt, urls as string[]);
             content = "Research job " + id + " queued. I will deliver the result to this self-chat when it finishes.";
             break;
           }
