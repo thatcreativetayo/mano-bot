@@ -9,6 +9,7 @@ import { WhatsappClientService } from "./whatsapp/client.js";
 import { createServer } from "./server/app.js";
 import { logger } from "./utils/logger.js";
 import { ReminderScheduler } from "./services/reminders.js";
+import { ResearchScheduler } from "./services/research.js";
 
 const env = loadEnv(),
   startedAt = Date.now(),
@@ -125,7 +126,9 @@ whatsapp = new WhatsappClientService(env, {
   },
 });
 const reminders = new ReminderScheduler(store, (text) => whatsapp.sendToSelf(text), env.OWNER_TIMEZONE);
+const research = new ResearchScheduler(env, store, (text) => whatsapp.sendToSelf(text));
 reminders.start();
+research.start();
 const server = createServer(env, () => whatsapp.getStatus(), startedAt);
 await server.listen({ port: env.PORT, host: "127.0.0.1" });
 logger.info({ port: env.PORT }, "Health endpoint started");
@@ -133,6 +136,7 @@ await whatsapp.initialize();
 const stop = async () => {
   logger.info("Shutting down");
   reminders.stop();
+  research.stop();
   await whatsapp.shutdown();
   await server.close();
   store.close();
