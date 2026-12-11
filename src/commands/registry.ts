@@ -111,7 +111,7 @@ export async function executeCommand(
   args: string,
   ctx: CommandContext,
 ): Promise<boolean> {
-  const help = `Core: !help, !capabilities [namespace], !search <query>, !confirm, !ping, !info, !model, !status, !clear\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}\nAI: !ask <question>, !summarize, !translate <language> <text>`;
+  const p = ctx.env.COMMAND_PREFIX;\n  const help = `Core: ${p}help, ${p}capabilities [namespace], ${p}search <query>, ${p}confirm, ${p}ping, ${p}info, ${p}model, ${p}status, ${p}clear\\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}\\nAI: ${p}ask <question>, ${p}summarize, ${p}translate <language> <text>`;
   if (name === "help") {
     const namespace = args.trim();
     if (namespace) {
@@ -119,7 +119,7 @@ export async function executeCommand(
       if (items.length) {
         await ctx.reply(
           items
-            .map((action) => `${action.usage} — ${action.description}`)
+            .map((action) => `${action.usage.replaceAll("!", ctx.env.COMMAND_PREFIX)} — ${action.description}`)
             .join("\n"),
         );
         return true;
