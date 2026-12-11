@@ -132,7 +132,7 @@ whatsapp = new WhatsappClientService(env, {
     };
     if (command && message.fromMe && command.name === "reply") {
       if (!message.isSelfChat) {
-        await whatsapp.sendToSelf("Reply policies and approvals can only be managed in private self-chat.");
+        await reply("Reply policies and approvals can only be managed in private self-chat.");
         return;
       }
       const [sub, ...rest] = command.args.trim().split(/\s+/);
