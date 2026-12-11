@@ -21,7 +21,7 @@ export class OpenRouter {
 
   constructor(private env: Env, private store: Store) {
     this.contexts = new ContextManager(store, env.OWNER_TIMEZONE);
-    this.tools = new ToolRuntime(store);
+    this.tools = new ToolRuntime(store, env);
   }
 
   async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext, media?: MediaInput): Promise<string> {
