@@ -48,13 +48,14 @@ MANO's self-chat is the private control plane. The AI integration uses an OpenRo
 - Private task creation, listing, and completion.
 - The existing WhatsApp action registry, available to the owner in self-chat. Targeted actions resolve an exact cached chat ID; sensitive and destructive actions show a target/argument preview and use the same two-minute confirmation flow as commands.
 - Bounded public URL fetching for HTML, plain text, JSON, and XML. It blocks local/private hosts, non-standard ports, redirects, unsupported schemes, and responses over 1 MB.
+- Multimodal image understanding for images sent directly to the owner’s self-chat. Images are sent to the vision model for the current turn and are not stored as binary files. View-once and non-image media are not processed.
 - Owner-local time context for interpreting relative dates.
 
 Memories are stored as structured MongoDB records. Self-chat can search all owner memories; a DM or group can only retrieve memories scoped to that exact chat. Private task tools and the WhatsApp action tool are not exposed in shared chats. MANO does not automatically turn every conversation into a durable memory.
 
 Set `OWNER_TIMEZONE` to an IANA timezone such as `Africa/Lagos`. The reminder worker checks due tasks every 30 seconds and delivers them to self-chat when WhatsApp is connected. If delivery fails, the reminder remains pending for a later retry.
 
-Memory retrieval is currently lexical and recency-aware, not vector/embedding search. Embeddings, semantic reranking, background research jobs, and document/voice processing remain follow-on implementation work; the current bot does not claim those capabilities.
+Memory retrieval is currently lexical and recency-aware, not vector/embedding search. Embeddings, semantic reranking, background research jobs, and document/voice processing remain follow-on implementation work; the current bot does not claim those capabilities. URL fetch is a bounded page reader, not a full web-search/research engine.
 
 
 # mano-bot
