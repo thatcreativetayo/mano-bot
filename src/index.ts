@@ -282,7 +282,7 @@ whatsapp = new WhatsappClientService(env, {
           await reply(error instanceof Error ? error.message : "Audio transcription failed.");
           return;
         }
-      } else if (message.isSelfChat && message.hasMedia && raw.type !== "image") {
+      } else if (message.isSelfChat && message.hasMedia && raw.type !== "image" && raw.type !== "document") {
         await reply("I can inspect images and, when configured, transcribe audio. Document and video processing are not wired up yet.");
         return;
       }
