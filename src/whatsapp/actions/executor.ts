@@ -15,10 +15,11 @@ export class ActionExecutor {
     context: ActionContext,
     args: string,
     authorize: () => Promise<void>,
+    confirmationChatId = context.message.chatId,
   ) {
     await authorize();
     if (action.risk === "sensitive" || action.risk === "destructive") {
-      const key = context.message.chatId;
+      const key = confirmationChatId;
       this.pending.set(key, {
         action,
         args,
