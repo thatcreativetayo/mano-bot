@@ -302,12 +302,13 @@ whatsapp = new WhatsappClientService(env, {
         }
         if (command.name === "research") {
           const divider = command.args.indexOf("|");
-          if (divider < 1) { await reply("Usage: .research <question> | <public URL>[, <URL>...]. MANO researches only URLs you supply; it does not yet run autonomous web search."); return; }
-          const prompt = command.args.slice(0, divider).trim();
-          const urls = command.args.slice(divider + 1).split(",").map((url) => url.trim()).filter(Boolean);
-          if (!prompt || urls.length < 1 || urls.length > 5) { await reply("Provide a research question and between one and five public URLs."); return; }
+          const prompt = (divider < 0 ? command.args : command.args.slice(0, divider)).trim();
+          if (!prompt) { await reply("Usage: .research <question> [| <public URL>[, URL...]]"); return; }
+          const urls = divider < 0 ? [] : command.args.slice(divider + 1).split(",").map((url) => url.trim()).filter(Boolean);
+          if (urls.length > 5 || (divider >= 0 && !urls.length)) { await reply("Provide between one and five public URLs after the | separator."); return; }
+          if (!urls.length && !env.TAVILY_API_KEY) { await reply("Autonomous web search needs TAVILY_API_KEY. Alternatively, supply public URLs: .research <question> | <url>."); return; }
           const id = await store.createResearchJob(prompt, urls);
-          await reply("Research job queued · " + id + "\nSources: " + urls.length + "\nI'll send the result to this self-chat when it finishes.");
+          await reply("Research job queued · " + id + "\nSources: " + (urls.length ? urls.length + " supplied URL(s)" : "public web search") + "\nI'll send the source-grounded result to this self-chat when it finishes.");
           return;
         }
         if (command.name === "remember") {
