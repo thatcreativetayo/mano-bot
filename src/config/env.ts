@@ -22,7 +22,7 @@ const schema = z.object({
     try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; }
     catch { return false; }
   }, "OWNER_TIMEZONE must be a valid IANA timezone"),
-  COMMAND_PREFIX: z.string().min(1).max(4).default("!"),
+  COMMAND_PREFIX: z.string().min(1).max(4).default("."),
   BOT_TRIGGERS: z
     .string()
     .default("mano,hey mano,mano,")
