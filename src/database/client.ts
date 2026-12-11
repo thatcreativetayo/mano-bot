@@ -271,10 +271,16 @@ export class Store {
 
   async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10, queryEmbedding?: number[], embeddingModel?: string): Promise<MemoryRecord[]> {
     const terms = query.toLowerCase().trim().split(/\s+/).filter((term) => term.length > 1).slice(0, 12);
-    const filter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
-    if (terms.length) filter.$or = terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } }));
-    const candidates = await this.memories.find(filter).sort({ createdAt: -1 }).limit(300).toArray();
-    if (!terms.length) return candidates.slice(0, Math.min(Math.max(limit, 1), 25));
+    const scopeFilter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
+    const lexicalFilter: Filter<MemoryRecord> = terms.length
+      ? { ...scopeFilter, $or: terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } })) }
+      : scopeFilter;
+    const lexicalCandidates = await this.memories.find(lexicalFilter).sort({ createdAt: -1 }).limit(300).toArray();
+    const semanticCandidates = queryEmbedding && embeddingModel
+      ? await this.memories.find({ ...scopeFilter, embeddingModel, embedding: { $exists: true } }).sort({ updatedAt: -1 }).limit(300).toArray()
+      : [];
+    const candidates = [...new Map([...lexicalCandidates, ...semanticCandidates].map((item) => [item.id, item])).values()];
+    if (!terms.length && !queryEmbedding) return candidates.slice(0, Math.min(Math.max(limit, 1), 25));
     const phrase = query.toLowerCase().trim();
     const ranked = candidates.map((memory) => {
       const value = memory.content.toLowerCase();
