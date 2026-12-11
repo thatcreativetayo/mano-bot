@@ -19,13 +19,13 @@ The default OpenRouter model is `nvidia/nemotron-3.5-super-vl:free` (NVIDIA Nemo
 
 ## Commands
 
-`!help`, `!ping`, `!info`, `!ai <question>`, `!ask <question>`, `!model`, `!clear`, `!status`, `!summarize`, and `!translate <language> <text>` work in DMs and groups. Group-only commands: `!group`, `!members`, `!admins`, `!rules`, `!setrules <text>`, and `!everyone [message]`.
+`.help`, `.ping`, `.info`, `.ai <question>`, `.ask <question>`, `.model`, `.clear`, `.status`, `.summarize`, `.translate <language> <text>`, `.pause`, `.resume`, `.mode <assistant|command|quiet|offline>`, `.prefix <value>`, and `.wake <word>` work in DMs and groups. Group-only commands: `!group`, `!members`, `!admins`, `!rules`, `!setrules <text>`, and `!everyone [message]`.
 
-MANO is owner-controlled by default: the linked account is always allowed. To let another WhatsApp number invoke MANO in groups, add it to `ALLOWED_USERS` as a comma-separated international number (for example `2348037077238`); only add people you trust with the command surface, because replies are still sent from the linked account. Additional numbers are group-only; DMs remain owner-only. To restrict them to specific groups, set `ALLOWED_GROUPS` to a comma-separated list of group IDs (run `!group info` in the group to see its ID); leave it empty to allow any group the linked account is in. In **Message yourself**, natural-language requests work directly. In DMs and groups, use a command such as `!ask ...`, an @mention, a reply to a MANO message, or a configured wake word such as `mano, ...`; its reply is visible in that same chat. Plain messages from other people, the bot's generated replies, and duplicate events are ignored.
+MANO is owner-controlled by default: the linked account is always allowed. To let another WhatsApp number invoke MANO in groups, add it to `ALLOWED_USERS` as a comma-separated international number (for example `2348037077238`); only add people you trust with the command surface, because replies are still sent from the linked account. Additional numbers are group-only; DMs remain owner-only. To restrict them to specific groups, set `ALLOWED_GROUPS` to a comma-separated list of group IDs (run `!group info` in the group to see its ID); leave it empty to allow any group the linked account is in. In **Message yourself**, natural-language requests work directly. In DMs and groups, use a command such as `.ask ...`, an @mention, a reply to a MANO message, or a configured wake word such as `mano, ...`; owner-issued command results are routed to self-chat; explicit group mentions from trusted allowlisted users may receive a group reply. Plain messages from other people, the bot's generated replies, and duplicate events are ignored.
 
 Group administration commands still require the sending account to be a WhatsApp group administrator. The linked MANO account must also be a group administrator for WhatsApp to accept changes such as renaming the group or removing a participant.
 
-Use `!help <namespace>` for a namespace-specific list, `!capabilities [namespace]` for registered action IDs, and `!search <terms>` to find commands. Current namespaces include `group`, `chat`, `msg`, `media`, `poll`, `contact`, `label`, `status`, `presence`, `settings`, `call`, and `event`. Sensitive and destructive actions queue a confirmation; send `!confirm` in the same chat within two minutes.
+Use `!help <namespace>` for a namespace-specific list, `!capabilities [namespace]` for registered action IDs, and `!search <terms>` to find commands. Current namespaces include `group`, `chat`, `msg`, `media`, `poll`, `contact`, `label`, `status`, `presence`, `settings`, `call`, and `event`. Sensitive and destructive actions queue a confirmation; send `.confirm` in the control chat within two minutes. `.pause` cancels pending confirmations and blocks outbound actions and notifications; `.resume` re-enables outbound delivery. `.mode quiet` and `.mode offline` suppress assistant replies and external writes; `.mode assistant` restores normal operation.
 
 ### Administrator diagnostics
 
@@ -47,7 +47,7 @@ MANO's self-chat is the private control plane. The AI integration uses an OpenRo
 - Scoped memory search, explicit remember, forget, and a conservative proposed-memory queue. The model can queue high-confidence facts for review; only approval writes them to durable memory.
 - Private contact dossiers with aliases, relationship context, preferences, open loops, and owner notes. Contact lookup and edits are restricted to self-chat.
 - A private audit trail for owner-directed WhatsApp actions, including target and arguments summary.
-- Private task creation, listing, and completion.
+- Private task creation, listing, completion, cancellation, snoozing, and daily/weekly/weekday recurrence.
 - Durable background research jobs over one to five owner-supplied public URLs, with queued/running/completed/failed/cancelled states and retryable self-chat result delivery.
 - The existing WhatsApp action registry, available to the owner in self-chat. Targeted actions resolve an exact cached chat ID; sensitive and destructive actions show a target/argument preview and use the same two-minute confirmation flow as commands.
 - Bounded public URL fetching for HTML, plain text, JSON, and XML. It blocks local/private hosts, non-standard ports, redirects, unsupported schemes, and responses over 1 MB.
@@ -58,7 +58,7 @@ Memories are stored as structured MongoDB records with source chat/message prove
 
 Set `OWNER_TIMEZONE` to an IANA timezone such as `Africa/Lagos`. The reminder worker checks due tasks every 30 seconds and delivers them to self-chat when WhatsApp is connected. If delivery fails, the reminder remains pending for a later retry.
 
-Memory retrieval is request-aware and ranked by lexical relevance, phrase match, confidence, and recency; it is not vector/embedding search. Semantic embeddings/reranking, durable long-running research jobs, document parsing, voice transcription, and video understanding remain follow-on implementation work; the current bot does not claim those capabilities. Background research currently works from URLs the owner supplies; it is not autonomous web search. URL fetching is a bounded page reader, not a full web-search engine.
+Memory retrieval is request-aware and ranked by lexical relevance, phrase match, confidence, and recency; it is not vector/embedding search. Semantic embeddings/reranking, durable source-based research jobs are supported. Autonomous web search, document parsing, voice transcription, and video understanding remain follow-on implementation work; the current bot does not claim those capabilities. Background research currently works from URLs the owner supplies; it is not autonomous web search. URL fetching is a bounded page reader, not a full web-search engine.
 
 
 # mano-bot
