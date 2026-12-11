@@ -22,6 +22,7 @@ type TaskRecord = {
   status: "open" | "completed";
   createdAt: Date;
   completedAt?: Date;
+  remindedAt?: Date;
 };
 
 const escapeRegex = (value: string) =>
@@ -116,6 +117,16 @@ export class Store {
 
   async listTasks(limit = 20) {
     return this.tasks.find({ status: "open" }).sort({ dueAt: 1, createdAt: -1 }).limit(Math.min(limit, 50)).toArray();
+  }
+
+
+  async dueTasks(now = new Date()) {
+    return this.tasks.find({ status: "open", dueAt: { $lte: now }, remindedAt: { $exists: false } })
+      .sort({ dueAt: 1 }).limit(25).toArray();
+  }
+
+  async markTaskReminded(id: string) {
+    await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { remindedAt: new Date() } });
   }
 
   async completeTask(id: string) {
