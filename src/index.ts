@@ -144,7 +144,7 @@ whatsapp = new WhatsappClientService(env, {
           return;
         }
         const current = await store.getReplyPolicy(chatId);
-        const mode = sub === "off" ? "off" : "confirm";
+        const mode = sub === "off" ? "off" : sub === "confirm" || sub === "on" ? "confirm" : current.mode;
         const paused = sub === "pause" ? true : sub === "resume" ? false : current.paused;
         await store.setReplyPolicy(chatId, mode, paused);
         await reply("Approval-first replies " + (mode === "off" ? "disabled" : paused ? "paused" : "enabled") + " for " + chatId + ". MANO will never auto-send these drafts.");
