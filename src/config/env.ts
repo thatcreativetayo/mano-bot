@@ -19,6 +19,7 @@ const schema = z.object({
   OPENROUTER_MODEL: z.string().default("nvidia/nemotron-3.5-super-vl:free"),
   OPENROUTER_EMBEDDING_MODEL: z.string().default("openai/text-embedding-3-small"),
   OPENROUTER_TRANSCRIBE_MODEL: z.string().default(""),
+  TAVILY_API_KEY: z.string().default(""),
   BOT_NAME: z.string().default("MANO"),
   OWNER_TIMEZONE: z.string().default("Africa/Lagos").refine((value) => {
     try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; }
