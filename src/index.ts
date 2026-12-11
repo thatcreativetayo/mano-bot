@@ -98,7 +98,7 @@ whatsapp = new WhatsappClientService(env, {
           "",
         )
       : message.body;
-    if (prompt) await reply(await ai.ask(message.chatId, prompt, message.isSelfChat, message.fromMe));
+    if (prompt) await reply(await ai.ask(message.chatId, prompt, message.isSelfChat, message.fromMe, { client: whatsapp.getRawClient(), message, raw, group }));
   },
 });
 const server = createServer(env, () => whatsapp.getStatus(), startedAt);
