@@ -51,19 +51,69 @@ whatsapp = new WhatsappClientService(env, {
       );
       return;
     }
-    const command = parseCommand(message.body, env.COMMAND_PREFIX);
+    const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
+    const command = parseCommand(message.body, settings.commandPrefix);
+    const controlCommand = Boolean(command && ["pause", "resume", "mode", "prefix", "wake"].includes(command.name));
+    if (settings.mode === "offline" && !(command && (command.name === "resume" || (command.name === "mode" && command.args === "assistant")))) return;
+    if (settings.mode === "command" && !command) return;
+    if (settings.mode === "quiet" && !command) return;
     const invoked = Boolean(
       command ||
       message.isSelfChat ||
       message.isMentioned ||
       message.isReplyToBot ||
-      env.BOT_TRIGGERS.some((trigger) =>
-        message.body.toLowerCase().startsWith(trigger.toLowerCase()),
-      ),
+      message.body.toLowerCase().startsWith(settings.wakeWord.toLowerCase()) ||
+      env.BOT_TRIGGERS.some((trigger) => message.body.toLowerCase().startsWith(trigger.toLowerCase())),
     );
     if (!invoked) return;
-    const reply = (text: string, options?: { mentions?: string[] }) =>
-      whatsapp.reply(raw, text.slice(0, 4000), options);
+    const reply = async (text: string, options?: { mentions?: string[] }) => {
+      if (settings.outboundPaused && !controlCommand) return;
+      if (message.fromMe && !message.isSelfChat) return whatsapp.sendToSelf(text.slice(0, 4000));
+      return whatsapp.reply(raw, text.slice(0, 4000), options);
+    };
+    if (command && message.fromMe) {
+      if (command.name === "pause") {
+        await store.updateOwnerSettings({ outboundPaused: true });
+        await whatsapp.sendToSelf("MANO outbound is paused. No replies, reminders, or background notifications will be sent until .resume.");
+        return;
+      }
+      if (command.name === "resume") {
+        await store.updateOwnerSettings({ outboundPaused: false });
+        await whatsapp.sendToSelf("MANO outbound is resumed.");
+        return;
+      }
+      if (command.name === "mode") {
+        const mode = command.args.trim();
+        if (!["assistant", "command", "quiet", "offline"].includes(mode)) {
+          await reply("Usage: .mode assistant|command|quiet|offline");
+          return;
+        }
+        await store.updateOwnerSettings({ mode: mode as "assistant" | "command" | "quiet" | "offline" });
+        await reply("MANO mode set to " + mode + ".");
+        return;
+      }
+      if (command.name === "prefix") {
+        const prefix = command.args.trim();
+        if (!prefix || prefix.length > 4 || /\\s/.test(prefix)) {
+          await reply("Usage: .prefix <1–4 characters, no spaces>");
+          return;
+        }
+        await store.updateOwnerSettings({ commandPrefix: prefix });
+        await reply("Command prefix updated to " + prefix + ".");
+        return;
+      }
+      if (command.name === "wake") {
+        const wakeWord = command.args.trim();
+        if (!wakeWord || wakeWord.length > 32) {
+          await reply("Usage: .wake <word>");
+          return;
+        }
+        await store.updateOwnerSettings({ wakeWord });
+        await reply("Wake word updated to " + wakeWord + ".");
+        return;
+      }
+    }
+    if (settings.outboundPaused && !controlCommand) return;
     if (command) {
       try {
         const handled = await executeCommand(command.name, command.args, {
