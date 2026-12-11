@@ -40,4 +40,20 @@ It reports identity resolution, current participant/admin status, group-owner st
 ## Operations
 
 `pnpm typecheck`, `pnpm test`, and `pnpm build` validate the project. For a server, use `pnpm build && pnpm start`. This installation skips Puppeteer's bundled browser download; install Google Chrome and set `PUPPETEER_EXECUTABLE_PATH` when it is not discovered automatically. `whatsapp-web.js` drives WhatsApp Web through Puppeteer.
+## Personal AI context
+
+MANO's self-chat is the private control plane. The AI integration uses an OpenRouter tool-calling loop with a bounded number of tool rounds. It currently exposes:
+
+- Scoped memory search, explicit remember, and forget.
+- Private task creation, listing, and completion.
+- The existing WhatsApp action registry, available to the owner in self-chat. Targeted actions resolve an exact chat ID; sensitive and destructive actions use the same two-minute confirmation flow as commands.
+- Owner-local time context for interpreting relative dates.
+
+Memories are stored as structured MongoDB records. Self-chat can search all owner memories; a DM or group can only retrieve memories scoped to that exact chat. Private task tools and the WhatsApp action tool are not exposed in shared chats. MANO does not automatically turn every conversation into a durable memory.
+
+Set `OWNER_TIMEZONE` to an IANA timezone such as `Africa/Lagos`. The reminder worker checks due tasks every 30 seconds and delivers them to self-chat when WhatsApp is connected. If delivery fails, the reminder remains pending for a later retry.
+
+Memory retrieval is currently lexical and recency-aware, not vector/embedding search. Embeddings, semantic reranking, background research jobs, and document/voice processing remain follow-on implementation work; the current bot does not claim those capabilities.
+
+
 # mano-bot
