@@ -17,7 +17,7 @@ export class OpenRouter {
   private tools: ToolRuntime;
 
   constructor(private env: Env, private store: Store) {
-    this.contexts = new ContextManager(store);
+    this.contexts = new ContextManager(store, env.OWNER_TIMEZONE);
     this.tools = new ToolRuntime(store);
   }
 
