@@ -47,8 +47,24 @@ whatsapp = new WhatsappClientService(env, {
           message.senderId,
           env.ALLOWED_USERS,
         )));
+    if (message.isGroup && !message.fromMe && message.body.trim()) {
+      try {
+        const [watched, ownerSettings] = await Promise.all([
+          store.getWatch(message.chatId),
+          store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE }),
+        ]);
+        if (watched && !ownerSettings.outboundPaused && !["quiet", "offline"].includes(ownerSettings.mode)) {
+          const chatInfo = await raw.getChat();
+          await store.addMessage(message.chatId, "user", message.body.slice(0, 4000));
+          const preview = message.body.length > 240 ? message.body.slice(0, 237) + "..." : message.body;
+          await whatsapp.sendToSelf("WATCH · " + (chatInfo.name || message.chatId) + " · " + message.senderId + "\n" + preview);
+        }
+      } catch (error) {
+        logger.warn({ err: error, chatId: message.chatId }, "Group watch notification failed");
+      }
+    }
     if (!senderAllowed) {
-      if (!message.isSelfChat && !message.fromMe && message.body.trim()) {
+      if (!message.isGroup && !message.isSelfChat && !message.fromMe && message.body.trim()) {
         const [policy, ownerSettings, watched] = await Promise.all([
           store.getReplyPolicy(message.chatId),
           store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE }),
