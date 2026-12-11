@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 export type StoredMessage = { role: "user" | "assistant"; content: string };
 type ConversationRecord = StoredMessage & { chatId: string; createdAt: Date };
 type GroupRuleRecord = { chatId: string; rules: string; updatedAt: Date };
+export type OwnerSettings = { mode: "assistant" | "command" | "quiet" | "offline"; outboundPaused: boolean; commandPrefix: string; wakeWord: string; timezone: string; updatedAt: Date };
 export type MemoryRecord = {
   id: string;
   scopeChatId: string | null;
@@ -55,6 +56,7 @@ export class Store {
   private proposals: Collection<MemoryProposal>;
   private audit: Collection<AuditRecord>;
   private jobs: Collection<ResearchJob>;
+  private settings: Collection<OwnerSettings>;
 
   constructor(uri: string, databaseName: string) {
     this.client = new MongoClient(uri);
@@ -68,6 +70,7 @@ export class Store {
     this.proposals = database.collection<MemoryProposal>("memory_proposals");
     this.audit = database.collection<AuditRecord>("action_audit");
     this.jobs = database.collection<ResearchJob>("research_jobs");
+    this.settings = database.collection<OwnerSettings>("owner_settings");
   }
 
   async connect() {
@@ -85,6 +88,19 @@ export class Store {
       this.jobs.createIndex({ status: 1, createdAt: 1 }),
       this.jobs.createIndex({ id: 1 }, { unique: true }),
     ]);
+  }
+
+
+  async getOwnerSettings(defaults: { commandPrefix: string; wakeWord: string; timezone: string }): Promise<OwnerSettings> {
+    const current = await this.settings.findOne({} as Filter<OwnerSettings>);
+    if (current) return current;
+    const initial: OwnerSettings = { mode: "assistant", outboundPaused: false, ...defaults, updatedAt: new Date() };
+    await this.settings.updateOne({} as Filter<OwnerSettings>, { $setOnInsert: initial }, { upsert: true });
+    return (await this.settings.findOne({} as Filter<OwnerSettings>)) ?? initial;
+  }
+  async updateOwnerSettings(patch: Partial<Pick<OwnerSettings, "mode" | "outboundPaused" | "commandPrefix" | "wakeWord" | "timezone">>) {
+    await this.settings.updateOne({} as Filter<OwnerSettings>, { $set: { ...patch, updatedAt: new Date() } }, { upsert: true });
+    return this.settings.findOne({} as Filter<OwnerSettings>);
   }
 
   async addMessage(chatId: string, role: StoredMessage["role"], content: string) {
