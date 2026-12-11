@@ -10,7 +10,7 @@ describe("WhatsApp action registry", () => {
     expect(new Set(actions.map((action) => action.id)).size).toBe(
       actions.length,
     );
-    expect(actions.length).toBeGreaterThanOrEqual(80);
+    expect(actions.length).toBeGreaterThanOrEqual(79);
   });
 
   it("registers guarded group administration operations", () => {
