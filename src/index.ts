@@ -250,7 +250,7 @@ whatsapp = new WhatsappClientService(env, {
         return;
       }
     }
-    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "group", "send", "revise", "cancel", "mem", "remember", "forget", "task", "remind", "job"].includes(command.name)) {
+    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "group", "send", "revise", "cancel", "mem", "remember", "forget", "task", "remind", "job", "research"].includes(command.name)) {
       try {
         const parseDue = (value: string): Date => {
           const input = value.trim();
