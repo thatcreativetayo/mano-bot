@@ -63,7 +63,7 @@ whatsapp = new WhatsappClientService(env, {
               preferences: previous?.preferences ?? [],
               openLoops: previous?.openLoops ?? [],
               notes: previous?.notes ?? [],
-              whatsappNumber: message.chatId.replace(/@c\\.us$/, ""),
+              whatsappNumber: message.chatId.replace(/@c\.us$/, ""),
               lastInteractionAt: new Date(),
             });
             await store.addMessage(message.chatId, "user", message.body.slice(0, 4000));
@@ -103,7 +103,7 @@ whatsapp = new WhatsappClientService(env, {
           preferences: previous?.preferences ?? [],
           openLoops: previous?.openLoops ?? [],
           notes: previous?.notes ?? [],
-          whatsappNumber: message.chatId.replace(/@c\\.us$/, ""),
+          whatsappNumber: message.chatId.replace(/@c\.us$/, ""),
           lastInteractionAt: new Date(),
         });
       } catch (error) {
@@ -139,7 +139,7 @@ whatsapp = new WhatsappClientService(env, {
       const value = rest.join(" ").trim();
       if (sub === "confirm" || sub === "on" || sub === "off" || sub === "pause" || sub === "resume") {
         const chatId = value;
-        if (!/@c\\.us$/.test(chatId)) {
+        if (!/@c\.us$/.test(chatId)) {
           await reply("Usage: " + settings.commandPrefix + "reply confirm|off|pause|resume <exact-dm-chat-id>");
           return;
         }
