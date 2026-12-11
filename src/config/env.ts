@@ -18,7 +18,10 @@ const schema = z.object({
   OPENROUTER_API_KEY: z.string().min(1, "OPENROUTER_API_KEY is required"),
   OPENROUTER_MODEL: z.string().default("nvidia/nemotron-3.5-super-vl:free"),
   BOT_NAME: z.string().default("MANO"),
-  OWNER_TIMEZONE: z.string().default("Africa/Lagos"),
+  OWNER_TIMEZONE: z.string().default("Africa/Lagos").refine((value) => {
+    try { new Intl.DateTimeFormat("en-US", { timeZone: value }); return true; }
+    catch { return false; }
+  }, "OWNER_TIMEZONE must be a valid IANA timezone"),
   COMMAND_PREFIX: z.string().min(1).max(4).default("!"),
   BOT_TRIGGERS: z
     .string()
