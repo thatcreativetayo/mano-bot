@@ -194,7 +194,7 @@ export async function executeCommand(
   if (name === "ai" || name === "ask") {
     if (!args)
       await ctx.reply(`Usage: ${ctx.env.COMMAND_PREFIX}${name} <question>`);
-    else await ctx.reply(await ctx.ai.ask(ctx.message.chatId, args));
+    else await ctx.reply(await ctx.ai.ask(ctx.message.chatId, args, ctx.message.isSelfChat, ctx.message.fromMe));
     return true;
   }
   if (name === "summarize") {
@@ -202,6 +202,8 @@ export async function executeCommand(
       await ctx.ai.ask(
         ctx.message.chatId,
         "Summarize the conversation context concisely in bullet points.",
+        ctx.message.isSelfChat,
+        ctx.message.fromMe,
       ),
     );
     return true;
@@ -217,6 +219,8 @@ export async function executeCommand(
         await ctx.ai.ask(
           ctx.message.chatId,
           `Translate into ${language}: ${text.join(" ")}`,
+          ctx.message.isSelfChat,
+          ctx.message.fromMe,
         ),
       );
     return true;
