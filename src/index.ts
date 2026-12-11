@@ -46,7 +46,7 @@ whatsapp = new WhatsappClientService(env, {
           env.ALLOWED_USERS,
         )));
     if (!senderAllowed) {
-      if (!message.isGroup && !message.isSelfChat && !message.fromMe && message.body.trim()) {
+      if (!message.isSelfChat && !message.fromMe && message.body.trim()) {
         const [policy, ownerSettings, watched] = await Promise.all([
           store.getReplyPolicy(message.chatId),
           store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE }),
@@ -62,7 +62,7 @@ whatsapp = new WhatsappClientService(env, {
             logger.warn({ err: error, chatId: message.chatId }, "Watch notification failed");
           }
         }
-        if (policy.mode === "confirm" && !policy.paused && !ownerSettings.outboundPaused && !["quiet", "offline"].includes(ownerSettings.mode)) {
+        if (!message.isGroup && policy.mode === "confirm" && !policy.paused && !ownerSettings.outboundPaused && !["quiet", "offline"].includes(ownerSettings.mode)) {
           try {
             const chatInfo = await raw.getChat();
             const previous = await store.getContact(message.chatId);
@@ -147,7 +147,7 @@ whatsapp = new WhatsappClientService(env, {
       if (!normalized) throw new Error("Provide a contact or group name.");
       const contacts = await store.searchContacts(normalized, 20);
       const aliasIds = new Set(contacts.filter((item) => [item.displayName, ...item.aliases].some((name) => name.toLowerCase() === normalized)).map((item) => item.chatId));
-      const exact = chats.filter((chat) => !chat.isGroup || true).filter((chat) => {
+      const exact = chats.filter((chat) => {
         const serialized = chat.id._serialized.toLowerCase();
         const user = chat.id.user?.toLowerCase() ?? "";
         const name = (chat.name ?? "").toLowerCase();
@@ -185,7 +185,6 @@ whatsapp = new WhatsappClientService(env, {
           const match = command.args.trim().match(/^(.*?)\\s+(on|off)$/i);
           if (!match) { await reply("Usage: .watch <contact or group name> on|off"); return; }
           const target = await resolveChat(match[1]!);
-          if (target.isGroup) { await reply("Group watch is not enabled yet; this command currently supports DMs only."); return; }
           await store.setWatch(target.id._serialized, match[2]!.toLowerCase() === "on");
           await reply("Watch " + (match[2]!.toLowerCase() === "on" ? "enabled" : "disabled") + " for " + (target.name || target.id._serialized) + ". Notifications go to self-chat only.");
           return;
