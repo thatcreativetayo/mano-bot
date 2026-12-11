@@ -7,7 +7,7 @@ import { PermissionService } from "../services/permissions.js";
 import type { Message } from "whatsapp-web.js";
 import { findAction, namespaceActions } from "../whatsapp/actions/registry.js";
 import { ActionExecutor } from "../whatsapp/actions/executor.js";
-import type { Action } from "../whatsapp/actions/types.js";
+import type { Action, ActionContext } from "../whatsapp/actions/types.js";
 export type CommandContext = {
   message: IncomingContext;
   group?: GroupInfo;
@@ -43,6 +43,22 @@ async function authorizeAction(ctx: CommandContext, action: Action) {
     await requireGroupAdmin(ctx);
   }
 }
+
+export async function executeAgentAction(actionId: string, args: string, context: ActionContext): Promise<string> {
+  const [namespace, name] = actionId.split(".");
+  if (!namespace || !name) throw new Error("Action ID must be a registered namespace.action pair.");
+  const action = findAction(namespace, name);
+  if (!action) throw new Error("Unknown WhatsApp action: " + actionId);
+  const authorize = async () => {
+    if (action.namespace !== "group" || action.risk === "read") return;
+    const chat = await context.client.getChatById(context.message.chatId);
+    if (!chat.isGroup) throw new Error("Group actions can only run inside a group.");
+    const result = await permissions.groupPermission(context.client, chat as import("whatsapp-web.js").GroupChat, context.message.senderId);
+    if (!result.allowed) throw new Error(result.reason ?? "Group administrator permission was denied.");
+  };
+  return actionExecutor.execute(action, context, args, authorize);
+}
+
 export async function executeCommand(
   name: string,
   args: string,
