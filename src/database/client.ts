@@ -36,7 +36,7 @@ type TaskRecord = {
   dueAt: Date | null;
   notes: string;
   sourceChatId: string;
-  status: "open" | "completed";
+  status: "open" | "completed" | "cancelled";
   createdAt: Date;
   completedAt?: Date;
   remindedAt?: Date;
@@ -274,7 +274,7 @@ export class Store {
   }
 
   async cancelTask(id: string) {
-    const result = await this.tasks.updateOne({ id, status: "open" }, { $set: { status: "completed", completedAt: new Date() } });
+    const result = await this.tasks.updateOne({ id, status: "open" }, { $set: { status: "cancelled", completedAt: new Date() } });
     return result.modifiedCount > 0;
   }
 
