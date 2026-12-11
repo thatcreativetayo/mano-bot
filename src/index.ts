@@ -122,9 +122,18 @@ whatsapp = new WhatsappClientService(env, {
             const latestPolicy = await store.getReplyPolicy(message.chatId);
             if (latestSettings.outboundPaused || ["quiet", "offline"].includes(latestSettings.mode) || latestPolicy.mode !== "confirm" || latestPolicy.paused) return;
             const id = await store.createPendingReply(message.chatId, message.id, draft);
-            const publishSettings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
-            if (publishSettings.outboundPaused || ["quiet", "offline"].includes(publishSettings.mode)) {
-              await store.supersedePendingReplies(message.chatId);
+            const [publishSettings, publishPolicy] = await Promise.all([
+              store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE }),
+              store.getReplyPolicy(message.chatId),
+            ]);
+            if (
+              replyGenerations.get(message.chatId) !== message.id ||
+              publishSettings.outboundPaused ||
+              ["quiet", "offline"].includes(publishSettings.mode) ||
+              publishPolicy.mode !== "confirm" ||
+              publishPolicy.paused
+            ) {
+              await store.cancelPendingReply(id);
               return;
             }
             await whatsapp.sendToSelf("MANO reply approval needed\nContact: " + (dossier?.displayName ?? message.chatId) + "\nChat: " + message.chatId + "\nDraft ID: " + id + "\n\n" + draft + "\n\nApprove: " + publishSettings.commandPrefix + "reply approve " + id + "\nReject: " + publishSettings.commandPrefix + "reply reject " + id);
