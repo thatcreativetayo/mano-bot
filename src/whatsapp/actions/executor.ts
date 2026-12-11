@@ -1,0 +1,46 @@
+import type { Action, ActionContext } from "./types.js";
+
+type PendingAction = {
+  action: Action;
+  args: string;
+  context: ActionContext;
+  expiresAt: number;
+};
+
+export class ActionExecutor {
+  private pending = new Map<string, PendingAction>();
+
+  async execute(
+    action: Action,
+    context: ActionContext,
+    args: string,
+    authorize: () => Promise<void>,
+  ) {
+    await authorize();
+    if (action.risk === "sensitive" || action.risk === "destructive") {
+      const key = context.message.chatId;
+      this.pending.set(key, {
+        action,
+        args,
+        context,
+        expiresAt: Date.now() + 120_000,
+      });
+      return `Confirmation required for ${action.id}. Send !confirm within 2 minutes.`;
+    }
+    return action.execute(context, args);
+  }
+
+  async confirm(
+    context: ActionContext,
+    authorize: (action: Action) => Promise<void>,
+  ) {
+    const pending = this.pending.get(context.message.chatId);
+    if (!pending || pending.expiresAt < Date.now()) {
+      this.pending.delete(context.message.chatId);
+      throw new Error("There is no active confirmation for this chat.");
+    }
+    this.pending.delete(context.message.chatId);
+    await authorize(pending.action);
+    return pending.action.execute(pending.context, pending.args);
+  }
+}
