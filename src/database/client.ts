@@ -40,6 +40,7 @@ type TaskRecord = {
   createdAt: Date;
   completedAt?: Date;
   remindedAt?: Date;
+  recurrence?: "daily" | "weekly" | "weekdays";
 };
 
 const escapeRegex = (value: string) =>
@@ -236,9 +237,9 @@ export class Store {
     return this.audit.find({}).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
   }
 
-  async createTask(title: string, dueAt: Date | null, notes: string, sourceChatId: string) {
+  async createTask(title: string, dueAt: Date | null, notes: string, sourceChatId: string, recurrence?: "daily" | "weekly" | "weekdays") {
     const id = "t_" + randomUUID().slice(0, 12);
-    await this.tasks.insertOne({ id, title, dueAt, notes, sourceChatId, status: "open", createdAt: new Date() });
+    await this.tasks.insertOne({ id, title, dueAt, notes, sourceChatId, recurrence, status: "open", createdAt: new Date() });
     return id;
   }
 
@@ -253,7 +254,28 @@ export class Store {
   }
 
   async markTaskReminded(id: string) {
-    await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { remindedAt: new Date() } });
+    const task = await this.tasks.findOne({ id, status: "open", remindedAt: { $exists: false } });
+    if (!task) return;
+    if (!task.recurrence || !task.dueAt) {
+      await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { remindedAt: new Date() } });
+      return;
+    }
+    const next = new Date(task.dueAt);
+    do {
+      next.setUTCDate(next.getUTCDate() + (task.recurrence === "weekly" ? 7 : 1));
+      if (task.recurrence === "weekdays" && [0, 6].includes(next.getUTCDay())) next.setUTCDate(next.getUTCDate() + (next.getUTCDay() === 6 ? 2 : 1));
+    } while (next <= new Date());
+    await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { dueAt: next }, $unset: { remindedAt: "" } });
+  }
+
+  async snoozeTask(id: string, dueAt: Date) {
+    const result = await this.tasks.updateOne({ id, status: "open" }, { $set: { dueAt, updatedAt: new Date() }, $unset: { remindedAt: "" } });
+    return result.modifiedCount > 0;
+  }
+
+  async cancelTask(id: string) {
+    const result = await this.tasks.updateOne({ id, status: "open" }, { $set: { status: "completed", completedAt: new Date() } });
+    return result.modifiedCount > 0;
   }
 
   async completeTask(id: string) {
