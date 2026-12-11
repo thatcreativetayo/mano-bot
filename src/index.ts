@@ -212,7 +212,7 @@ whatsapp = new WhatsappClientService(env, {
         return;
       }
     }
-    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "send", "revise", "cancel", "mem", "remember", "forget"].includes(command.name)) {
+    if (command && message.fromMe && message.isSelfChat && ["chats", "summary", "contact", "loops", "watch", "tz", "whoami", "draft", "group", "send", "revise", "cancel", "mem", "remember", "forget"].includes(command.name)) {
       try {
         if (command.name === "remember") {
           const value = command.args.trim();
@@ -285,6 +285,15 @@ whatsapp = new WhatsappClientService(env, {
             return;
           }
           await reply("Memory commands: .remember <fact>, .forget <query>, .mem inbox, .mem accept <id>, .mem reject <id>, .mem search <query>, .mem correct <id> | <fact>, .mem pin|unpin <id>, .mem export, .mem wipe CONFIRM WIPE MEMORY.");
+          return;
+        }
+        if (command.name === "group") {
+          const match = command.args.trim().match(/^mode\s+(.+?)\s+(quiet|on_mention|assist)$/i);
+          if (!match) { await reply("Usage: .group mode <group name> quiet|on_mention|assist"); return; }
+          const target = await resolveChat(match[1]!);
+          if (!target.isGroup) { await reply("That target is a DM, not a group."); return; }
+          await store.setGroupMode(target.id._serialized, match[2]!.toLowerCase() as "quiet" | "on_mention" | "assist");
+          await reply("Group mode for " + (target.name || target.id._serialized) + " set to " + match[2]!.toLowerCase() + ".");
           return;
         }
         if (command.name === "draft") {
