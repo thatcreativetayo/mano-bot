@@ -9,6 +9,11 @@ describe("MANO agent tool availability", () => {
     const names = runtime.definitions({ chatId: "group@g.us", isSelfChat: false, ownerInvoked: false })
       .map((tool) => tool.function.name);
     expect(names).toContain("memory_search");
+    expect(names).toContain("memory_propose");
+    expect(names).toContain("memory_proposals");
+    expect(names).toContain("memory_review");
+    expect(names).not.toContain("contact_search");
+    expect(names).not.toContain("action_audit");
     expect(names).not.toContain("task_list");
     expect(names).not.toContain("whatsapp_action");
   });
@@ -18,5 +23,9 @@ describe("MANO agent tool availability", () => {
       .map((tool) => tool.function.name);
     expect(names).toContain("task_create");
     expect(names).toContain("whatsapp_action");
+    expect(names).toContain("contact_search");
+    expect(names).toContain("contact_update");
+    expect(names).toContain("action_audit");
+    expect(names).toContain("memory_review");
   });
 });
