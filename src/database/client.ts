@@ -29,6 +29,7 @@ export type MemoryProposal = {
 };
 export type ReplyPolicy = { chatId: string; mode: "off" | "confirm"; paused: boolean; updatedAt: Date };
 export type WatchPolicy = { chatId: string; enabled: boolean; updatedAt: Date };
+export type OutboundDraft = { id: string; chatId: string; targetName: string; body: string; status: "pending" | "sending" | "sent" | "cancelled"; createdAt: Date; updatedAt: Date; sentAt?: Date };
 export type PendingReply = { id: string; chatId: string; inboundMessageId: string; draft: string; status: "pending" | "sending" | "approved" | "rejected" | "cancelled"; createdAt: Date; resolvedAt?: Date };
 export type ResearchJob = {
   id: string; prompt: string; sourceUrls: string[]; status: "pending" | "running" | "completed" | "failed" | "cancelled";
@@ -72,6 +73,7 @@ export class Store {
   private replyPolicies: Collection<ReplyPolicy>;
   private pendingReplies: Collection<PendingReply>;
   private watches: Collection<WatchPolicy>;
+  private drafts: Collection<OutboundDraft>;
 
   constructor(uri: string, databaseName: string) {
     this.client = new MongoClient(uri);
@@ -89,6 +91,7 @@ export class Store {
     this.replyPolicies = database.collection<ReplyPolicy>("reply_policies");
     this.pendingReplies = database.collection<PendingReply>("pending_replies");
     this.watches = database.collection<WatchPolicy>("chat_watches");
+    this.drafts = database.collection<OutboundDraft>("outbound_drafts");
   }
 
   async connect() {
@@ -110,11 +113,45 @@ export class Store {
       this.pendingReplies.createIndex({ chatId: 1, inboundMessageId: 1 }, { unique: true }),
       this.pendingReplies.createIndex({ status: 1, createdAt: -1 }),
       this.watches.createIndex({ chatId: 1 }, { unique: true }),
+      this.drafts.createIndex({ id: 1 }, { unique: true }),
+      this.drafts.createIndex({ status: 1, createdAt: -1 }),
     ]);
   }
 
 
 
+
+
+  async createOutboundDraft(chatId: string, targetName: string, body: string) {
+    const id = "d_" + randomUUID().slice(0, 12);
+    const now = new Date();
+    await this.drafts.insertOne({ id, chatId, targetName, body: body.slice(0, 3500), status: "pending", createdAt: now, updatedAt: now });
+    return id;
+  }
+  async listOutboundDrafts(limit = 20) {
+    return this.drafts.find({ status: "pending" }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
+  }
+  async getOutboundDraft(id: string) {
+    return this.drafts.findOne({ id, status: "pending", createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) } });
+  }
+  async updateOutboundDraft(id: string, body: string) {
+    const result = await this.drafts.updateOne({ id, status: "pending" }, { $set: { body: body.slice(0, 3500), updatedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
+  async claimOutboundDraft(id: string) {
+    return this.drafts.findOneAndUpdate({ id, status: "pending", createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) } }, { $set: { status: "sending", updatedAt: new Date() } }, { returnDocument: "after" });
+  }
+  async resetOutboundDraft(id: string) {
+    await this.drafts.updateOne({ id, status: "sending" }, { $set: { status: "pending", updatedAt: new Date() } });
+  }
+  async finishOutboundDraft(id: string, sent: boolean) {
+    const result = await this.drafts.updateOne({ id, status: "sending" }, { $set: { status: sent ? "sent" : "cancelled", updatedAt: new Date(), ...(sent ? { sentAt: new Date() } : {}) } });
+    return result.modifiedCount > 0;
+  }
+  async cancelOutboundDraft(id: string) {
+    const result = await this.drafts.updateOne({ id, status: "pending" }, { $set: { status: "cancelled", updatedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
 
   async setWatch(chatId: string, enabled: boolean) {
     await this.watches.updateOne({ chatId }, { $set: { chatId, enabled, updatedAt: new Date() } }, { upsert: true });
