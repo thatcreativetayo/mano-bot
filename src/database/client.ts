@@ -27,6 +27,8 @@ export type MemoryProposal = {
   kind: string; content: string; confidence: number;
   status: "pending" | "approved" | "rejected"; createdAt: Date; reviewedAt?: Date;
 };
+export type ReplyPolicy = { chatId: string; mode: "off" | "confirm"; paused: boolean; updatedAt: Date };
+export type PendingReply = { id: string; chatId: string; inboundMessageId: string; draft: string; status: "pending" | "approved" | "rejected" | "cancelled"; createdAt: Date; resolvedAt?: Date };
 export type ResearchJob = {
   id: string; prompt: string; sourceUrls: string[]; status: "pending" | "running" | "completed" | "failed" | "cancelled";
   result?: string; error?: string; createdAt: Date; updatedAt: Date; completedAt?: Date; notifiedAt?: Date;
@@ -66,6 +68,8 @@ export class Store {
   private audit: Collection<AuditRecord>;
   private jobs: Collection<ResearchJob>;
   private settings: Collection<OwnerSettings>;
+  private replyPolicies: Collection<ReplyPolicy>;
+  private pendingReplies: Collection<PendingReply>;
 
   constructor(uri: string, databaseName: string) {
     this.client = new MongoClient(uri);
@@ -80,6 +84,8 @@ export class Store {
     this.audit = database.collection<AuditRecord>("action_audit");
     this.jobs = database.collection<ResearchJob>("research_jobs");
     this.settings = database.collection<OwnerSettings>("owner_settings");
+    this.replyPolicies = database.collection<ReplyPolicy>("reply_policies");
+    this.pendingReplies = database.collection<PendingReply>("pending_replies");
   }
 
   async connect() {
@@ -96,9 +102,35 @@ export class Store {
       this.audit.createIndex({ createdAt: -1 }),
       this.jobs.createIndex({ status: 1, createdAt: 1 }),
       this.jobs.createIndex({ id: 1 }, { unique: true }),
+      this.replyPolicies.createIndex({ chatId: 1 }, { unique: true }),
+      this.pendingReplies.createIndex({ id: 1 }, { unique: true }),
+      this.pendingReplies.createIndex({ status: 1, createdAt: -1 }),
     ]);
   }
 
+
+
+  async getReplyPolicy(chatId: string) {
+    return (await this.replyPolicies.findOne({ chatId })) ?? { chatId, mode: "off" as const, paused: false, updatedAt: new Date() };
+  }
+  async setReplyPolicy(chatId: string, mode: "off" | "confirm", paused = false) {
+    await this.replyPolicies.updateOne({ chatId }, { $set: { mode, paused, updatedAt: new Date() } }, { upsert: true });
+    if (mode === "off") await this.pendingReplies.updateMany({ chatId, status: "pending" }, { $set: { status: "cancelled", resolvedAt: new Date() } });
+    return this.getReplyPolicy(chatId);
+  }
+  async createPendingReply(chatId: string, inboundMessageId: string, draft: string) {
+    const id = "rp_" + randomUUID().slice(0, 12);
+    await this.pendingReplies.insertOne({ id, chatId, inboundMessageId, draft: draft.slice(0, 3500), status: "pending", createdAt: new Date() });
+    return id;
+  }
+  async listPendingReplies(limit = 20) {
+    return this.pendingReplies.find({ status: "pending" }).sort({ createdAt: -1 }).limit(Math.min(Math.max(limit, 1), 30)).toArray();
+  }
+  async getPendingReply(id: string) { return this.pendingReplies.findOne({ id, status: "pending" }); }
+  async resolvePendingReply(id: string, status: "approved" | "rejected") {
+    const result = await this.pendingReplies.updateOne({ id, status: "pending" }, { $set: { status, resolvedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
 
   async getOwnerSettings(defaults: { commandPrefix: string; wakeWord: string; timezone: string }): Promise<OwnerSettings> {
     const current = await this.settings.findOne({} as Filter<OwnerSettings>);
