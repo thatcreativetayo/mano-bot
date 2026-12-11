@@ -1,4 +1,4 @@
-import { MongoClient, type Collection } from "mongodb";
+import { MongoClient, type Collection, type Filter } from "mongodb";
 import { randomUUID } from "node:crypto";
 
 export type StoredMessage = { role: "user" | "assistant"; content: string };
@@ -91,7 +91,7 @@ export class Store {
   async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10): Promise<MemoryRecord[]> {
     const scope = isSelfChat ? {} : { scopeChatId: chatId };
     const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
-    const filter: Record<string, unknown> = { ...scope };
+    const filter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
     if (terms.length) {
       filter.$or = terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } }));
     }
