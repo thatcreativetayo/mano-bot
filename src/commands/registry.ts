@@ -103,7 +103,7 @@ export async function executeAgentAction(
     );
     if (!result.allowed) throw new Error(result.reason ?? "Group administrator permission was denied.");
   };
-  return actionExecutor.execute(action, actionContext, args, authorize, context.message.chatId, targetChatId ? "Target: " + targetChatId + "; " + args : args);
+  return actionExecutor.execute(action, actionContext, args, authorize, context.message.chatId, targetChatId ? "Target: " + targetChatId + "; " + args : args, true);
 }
 
 export async function executeCommand(
@@ -112,7 +112,7 @@ export async function executeCommand(
   ctx: CommandContext,
 ): Promise<boolean> {
   const p = ctx.env.COMMAND_PREFIX;
-  const help = `Core: ${p}help, ${p}ping, ${p}info, ${p}status, ${p}mode, ${p}pause, ${p}resume, ${p}prefix, ${p}wake, ${p}tz, ${p}whoami\nChats: ${p}chats, ${p}summary, ${p}contact, ${p}loops, ${p}watch\nDrafts: ${p}draft <target> | <instruction>, ${p}revise <id> <instruction>, ${p}send <id>, ${p}cancel <id>\nMemory: ${p}remember, ${p}forget, ${p}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe\nTasks/research: ${p}ask, ${p}task, ${p}research, ${p}job\nGroups: ${p}group mode quiet|on_mention|assist; ${p}group info/members/admins\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}`;
+  const help = `Core: ${p}help, ${p}ping, ${p}info, ${p}status, ${p}mode, ${p}pause, ${p}resume, ${p}prefix, ${p}wake, ${p}tz, ${p}whoami, ${p}confirm <token>\nChats: ${p}chats, ${p}summary, ${p}contact, ${p}loops, ${p}watch\nDrafts: ${p}draft <target> | <instruction>, ${p}revise <id> <instruction>, ${p}send <id>, ${p}cancel <id>\nMemory: ${p}remember, ${p}forget, ${p}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe\nTasks/research: ${p}ask, ${p}task, ${p}research, ${p}job\nGroups: ${p}group mode quiet|on_mention|assist; ${p}group info/members/admins\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}`;
   if (name === "help") {
     const namespace = args.trim();
     if (namespace) {
@@ -219,6 +219,8 @@ export async function executeCommand(
     return true;
   }
   if (name === "confirm") {
+    const token = args.trim();
+    if (!token) throw new Error("Usage: .confirm <confirmation-token>");
     const result = await actionExecutor.confirm(
       {
         client: ctx.client,
@@ -226,12 +228,13 @@ export async function executeCommand(
         raw: ctx.raw,
         group: ctx.group,
       },
-      (action, actionContext) => authorizeAction({
+      token,
+      (action, pendingContext, confirmerContext) => authorizeAction({
         ...ctx,
-        message: actionContext.message,
-        group: actionContext.group,
-        client: actionContext.client,
-        raw: actionContext.raw,
+        message: { ...pendingContext.message, senderId: confirmerContext.message.senderId },
+        group: pendingContext.group,
+        client: pendingContext.client,
+        raw: pendingContext.raw,
       }, action),
     );
     await ctx.reply(result);
