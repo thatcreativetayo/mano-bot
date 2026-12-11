@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 export type StoredMessage = { role: "user" | "assistant"; content: string };
 type ConversationRecord = StoredMessage & { chatId: string; createdAt: Date };
 type GroupRuleRecord = { chatId: string; rules: string; updatedAt: Date };
+export type GroupSettings = { chatId: string; mode: "quiet" | "on_mention" | "assist"; lastDigestAt?: Date; updatedAt: Date };
 export type OwnerSettings = { mode: "assistant" | "command" | "quiet" | "offline"; outboundPaused: boolean; commandPrefix: string; wakeWord: string; timezone: string; updatedAt: Date };
 export type MemoryRecord = {
   id: string;
@@ -63,6 +64,7 @@ export class Store {
   private readonly client: MongoClient;
   private conversations: Collection<ConversationRecord>;
   private groupRules: Collection<GroupRuleRecord>;
+  private groupSettings: Collection<GroupSettings>;
   private usage: Collection<{ event: string; createdAt: Date }>;
   private memories: Collection<MemoryRecord>;
   private tasks: Collection<TaskRecord>;
@@ -81,6 +83,7 @@ export class Store {
     const database = this.client.db(databaseName);
     this.conversations = database.collection<ConversationRecord>("conversations");
     this.groupRules = database.collection<GroupRuleRecord>("group_rules");
+    this.groupSettings = database.collection<GroupSettings>("group_settings");
     this.usage = database.collection("usage_stats");
     this.memories = database.collection<MemoryRecord>("memories");
     this.tasks = database.collection<TaskRecord>("tasks");
@@ -100,6 +103,7 @@ export class Store {
     await Promise.all([
       this.conversations.createIndex({ chatId: 1, createdAt: -1 }),
       this.groupRules.createIndex({ chatId: 1 }, { unique: true }),
+      this.groupSettings.createIndex({ chatId: 1 }, { unique: true }),
       this.memories.createIndex({ scopeChatId: 1, createdAt: -1 }),
       this.tasks.createIndex({ status: 1, dueAt: 1 }),
       this.tasks.createIndex({ id: 1 }, { unique: true }),
@@ -228,7 +232,21 @@ export class Store {
     await this.conversations.deleteMany({ chatId });
   }
 
-  async getRules(chatId: string) {
+
+  async getGroupSettings(chatId: string): Promise<GroupSettings> {
+    return (await this.groupSettings.findOne({ chatId })) ?? { chatId, mode: "quiet", updatedAt: new Date() };
+  }
+  async setGroupMode(chatId: string, mode: GroupSettings["mode"]) {
+    await this.groupSettings.updateOne({ chatId }, { $set: { chatId, mode, updatedAt: new Date() } }, { upsert: true });
+    return this.getGroupSettings(chatId);
+  }
+  async listAssistGroups() {
+    return this.groupSettings.find({ mode: "assist" }).toArray();
+  }
+  async markGroupDigested(chatId: string, at = new Date()) {
+    await this.groupSettings.updateOne({ chatId, mode: "assist" }, { $set: { lastDigestAt: at, updatedAt: new Date() } });
+  }
+\n  async getRules(chatId: string) {
     return (await this.groupRules.findOne({ chatId }))?.rules;
   }
 
