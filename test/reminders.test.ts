@@ -13,7 +13,7 @@ describe("ReminderScheduler", () => {
     const scheduler = new ReminderScheduler(store, deliver, "Africa/Lagos");
     scheduler.start(60_000);
     await vi.waitFor(() => expect(deliver).toHaveBeenCalledOnce());
-    await vi.waitFor(() => expect(store.markTaskReminded).toHaveBeenCalledWith("t_demo"));
+    await vi.waitFor(() => expect(store.markTaskReminded).toHaveBeenCalledWith("t_demo", task.dueAt));
     scheduler.stop();
   });
 
