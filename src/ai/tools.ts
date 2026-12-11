@@ -12,6 +12,55 @@ const tools = [
   {
     type: "function",
     function: {
+      name: "memory_propose",
+      description: "Queue a high-confidence, durable fact from the current conversation for owner review. Do this conservatively for stable preferences, decisions, relationship facts, and standing instructions; never infer sensitive traits. Do not save it directly.",
+      parameters: { type: "object", properties: { content: { type: "string" }, kind: { type: "string", enum: ["profile", "preference", "relationship", "decision", "instruction", "episode", "note"] }, confidence: { type: "number" } }, required: ["content", "kind", "confidence"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "memory_proposals",
+      description: "List pending memory proposals for owner review. Shared chats only see proposals scoped to that chat.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "memory_review",
+      description: "Approve or reject one pending memory proposal by exact ID. Approval creates a durable memory.",
+      parameters: { type: "object", properties: { proposalId: { type: "string" }, decision: { type: "string", enum: ["approve", "reject"] } }, required: ["proposalId", "decision"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "contact_search",
+      description: "Search the owner's private contact dossiers by name, alias, relationship, or notes. Private self-chat only.",
+      parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "contact_update",
+      description: "Create or update a private contact dossier using an exact WhatsApp chat ID. Include only facts supplied or confirmed by the owner.",
+      parameters: { type: "object", properties: { chatId: { type: "string" }, displayName: { type: "string" }, aliases: { type: "array", items: { type: "string" } }, relationship: { type: "string" }, preferences: { type: "array", items: { type: "string" } }, openLoops: { type: "array", items: { type: "string" } }, notes: { type: "array", items: { type: "string" } } }, required: ["chatId", "displayName"], additionalProperties: false },
+    },
+  },
+  {
+    type: "function",
+    function: {
+      name: "action_audit",
+      description: "Show a recent private audit trail of actions MANO executed or queued.",
+      parameters: { type: "object", properties: {}, additionalProperties: false },
+    },
+  },
+
+  {
+    type: "function",
+    function: {
       name: "url_fetch",
       description: "Fetch and extract readable text from a public HTTP or HTTPS URL supplied by the owner. Never use for local or internal services.",
       parameters: { type: "object", properties: { url: { type: "string" } }, required: ["url"], additionalProperties: false },
@@ -80,7 +129,7 @@ function requiredString(args: Record<string, unknown>, key: string, max = 2000):
 
 export class ToolRuntime {
   constructor(private store: Store) {}
-  definitions(turn: TurnContext) { const sharedTools = tools.filter((tool) => ["memory_search", "memory_remember", "memory_forget"].includes(tool.function.name)); return turn.isSelfChat ? [...tools, { type: "function", function: { name: "whatsapp_action", description: "Run a registered WhatsApp action at the owner’s explicit direction. Use chat.list or contact.search first to resolve exact IDs. Supply targetChatId when operating on another chat. Sensitive and destructive actions automatically require !confirm.", parameters: { type: "object", properties: { actionId: { type: "string", enum: namespaceActions().map((action) => action.id) }, arguments: { type: "string", description: "Exact arguments for the selected action; empty string when none." }, targetChatId: { type: "string", description: "Exact WhatsApp chat ID from MANO chat/contact results. Required for group actions." } }, required: ["actionId", "arguments"], additionalProperties: false } } }] : sharedTools; }
+  definitions(turn: TurnContext) { const sharedTools = tools.filter((tool) => ["memory_search", "memory_remember", "memory_forget", "memory_propose", "memory_proposals", "memory_review"].includes(tool.function.name)); return turn.isSelfChat ? [...tools, { type: "function", function: { name: "whatsapp_action", description: "Run a registered WhatsApp action at the owner’s explicit direction. Use chat.list or contact.search first to resolve exact IDs. Supply targetChatId when operating on another chat. Sensitive and destructive actions automatically require !confirm.", parameters: { type: "object", properties: { actionId: { type: "string", enum: namespaceActions().map((action) => action.id) }, arguments: { type: "string", description: "Exact arguments for the selected action; empty string when none." }, targetChatId: { type: "string", description: "Exact WhatsApp chat ID from MANO chat/contact results. Required for group actions." } }, required: ["actionId", "arguments"], additionalProperties: false } } }] : sharedTools; }
 
   async execute(calls: ToolCall[], turn: TurnContext, actionContext?: ActionContext): Promise<ToolResult[]> {
     const results: ToolResult[] = [];
@@ -123,6 +172,52 @@ export class ToolRuntime {
             const query = requiredString(args, "query", 500);
             const deleted = await this.store.forgetMemories(query, turn.chatId, turn.isSelfChat);
             content = deleted ? `Forgot ${deleted} matching memory record(s).` : "No matching memory found.";
+            break;
+          }
+
+          case "memory_propose": {
+            if (!turn.ownerInvoked) throw new Error("Only owner-invoked conversations can propose memories.");
+            const value = requiredString(args, "content", 1000);
+            const kind = requiredString(args, "kind", 30);
+            if (!["profile","preference","relationship","decision","instruction","episode","note"].includes(kind)) throw new Error("Unsupported memory kind.");
+            const confidence = typeof args.confidence === "number" ? args.confidence : 0.65;
+            if (confidence < 0.6 || confidence > 1) throw new Error("Proposal confidence must be between 0.6 and 1.");
+            const id = await this.store.proposeMemory(value, kind, turn.isSelfChat ? null : turn.chatId, turn.chatId, turn.messageId, confidence);
+            content = "Queued for owner review as " + id + ". It is not saved memory yet.";
+            break;
+          }
+          case "memory_proposals": {
+            const pending = await this.store.listMemoryProposals(turn.isSelfChat, turn.chatId, 20);
+            content = pending.length ? JSON.stringify(pending.map(({id,kind,content,confidence,createdAt,sourceChatId}) => ({id,kind,content,confidence,createdAt,sourceChatId}))) : "No pending memory proposals.";
+            break;
+          }
+          case "memory_review": {
+            if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Memory proposals can only be reviewed in private self-chat.");
+            const id = requiredString(args, "proposalId", 100);
+            const decision = requiredString(args, "decision", 10);
+            if (decision !== "approve" && decision !== "reject") throw new Error("Decision must be approve or reject.");
+            content = await this.store.reviewMemoryProposal(id, decision) ? "Proposal " + decision + "d." : "Proposal not found or already reviewed.";
+            break;
+          }
+          case "contact_search": {
+            if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Contact dossiers are private to self-chat.");
+            const found = await this.store.searchContacts(requiredString(args, "query", 200), 10);
+            content = found.length ? JSON.stringify(found) : "No matching contact dossiers.";
+            break;
+          }
+          case "contact_update": {
+            if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("Contact dossiers can only be changed in private self-chat.");
+            const chatId = requiredString(args, "chatId", 160);
+            if (!/@(c\.us|g\.us)$/.test(chatId)) throw new Error("Provide an exact WhatsApp DM or group chat ID.");
+            const list = (key: string) => Array.isArray(args[key]) ? (args[key] as unknown[]).filter((x): x is string => typeof x === "string").slice(0, 20).map((x) => x.slice(0, 300)) : [];
+            await this.store.upsertContact({ chatId, displayName: requiredString(args, "displayName", 120), aliases: list("aliases"), relationship: typeof args.relationship === "string" ? args.relationship.slice(0, 300) : "", preferences: list("preferences"), openLoops: list("openLoops"), notes: list("notes") });
+            content = "Contact dossier updated for " + chatId + ".";
+            break;
+          }
+          case "action_audit": {
+            if (!turn.isSelfChat || !turn.ownerInvoked) throw new Error("The action audit is private to self-chat.");
+            const records = await this.store.recentActions(15);
+            content = records.length ? JSON.stringify(records) : "No audited actions yet.";
             break;
           }
           case "task_create": {
