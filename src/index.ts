@@ -528,7 +528,8 @@ whatsapp = new WhatsappClientService(env, {
         return;
       }
     }
-\n    if (command && message.fromMe && command.name === "reply") {
+
+    if (command && message.fromMe && command.name === "reply") {
       if (!message.isSelfChat) {
         await reply("Reply policies and approvals can only be managed in private self-chat.");
         return;
