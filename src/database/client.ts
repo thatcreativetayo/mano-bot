@@ -246,7 +246,8 @@ export class Store {
   async markGroupDigested(chatId: string, at = new Date()) {
     await this.groupSettings.updateOne({ chatId, mode: "assist" }, { $set: { lastDigestAt: at, updatedAt: new Date() } });
   }
-\n  async getRules(chatId: string) {
+
+  async getRules(chatId: string) {
     return (await this.groupRules.findOne({ chatId }))?.rules;
   }
 
@@ -303,7 +304,8 @@ export class Store {
     const [memories, proposals] = await Promise.all([this.memories.deleteMany({}), this.proposals.deleteMany({})]);
     return { memories: memories.deletedCount, proposals: proposals.deletedCount };
   }
-\n  async forgetMemories(query: string, chatId: string, isSelfChat: boolean) {
+
+  async forgetMemories(query: string, chatId: string, isSelfChat: boolean) {
     const scope = isSelfChat ? {} : { scopeChatId: chatId };
     const terms = query.trim().split(/\s+/).filter(Boolean).slice(0, 8);
     if (!terms.length) return 0;
