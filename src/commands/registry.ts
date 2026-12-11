@@ -1,0 +1,287 @@
+import type { OpenRouter } from "../ai/openrouter.js";
+import type { Store } from "../database/client.js";
+import type { Env } from "../config/env.js";
+import type { Cooldowns } from "../services/cooldown.js";
+import type { GroupInfo, IncomingContext } from "../whatsapp/types.js";
+import { PermissionService } from "../services/permissions.js";
+import type { Message } from "whatsapp-web.js";
+import { findAction, namespaceActions } from "../whatsapp/actions/registry.js";
+import { ActionExecutor } from "../whatsapp/actions/executor.js";
+import type { Action } from "../whatsapp/actions/types.js";
+export type CommandContext = {
+  message: IncomingContext;
+  group?: GroupInfo;
+  reply: (text: string, options?: { mentions?: string[] }) => Promise<void>;
+  ai: OpenRouter;
+  store: Store;
+  env: Env;
+  cooldowns: Cooldowns;
+  status: () => string;
+  client: import("whatsapp-web.js").Client;
+  raw: Message;
+};
+const permissions = new PermissionService();
+const actionExecutor = new ActionExecutor();
+
+async function requireGroupAdmin(ctx: CommandContext) {
+  const chat = await ctx.client.getChatById(ctx.message.chatId);
+  if (!chat.isGroup) throw new Error("This command can only run in a group.");
+  const result = await permissions.groupPermission(
+    ctx.client,
+    chat as import("whatsapp-web.js").GroupChat,
+    ctx.message.senderId,
+  );
+  if (!result.allowed)
+    throw new Error(
+      result.reason ?? "Group administrator permission was denied.",
+    );
+  return result;
+}
+
+async function authorizeAction(ctx: CommandContext, action: Action) {
+  if (action.namespace === "group" && action.risk !== "read") {
+    await requireGroupAdmin(ctx);
+  }
+}
+export async function executeCommand(
+  name: string,
+  args: string,
+  ctx: CommandContext,
+): Promise<boolean> {
+  const help = `Core: !help, !capabilities [namespace], !search <query>, !confirm, !ping, !info, !model, !status, !clear\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}\nAI: !ask <question>, !summarize, !translate <language> <text>`;
+  if (name === "help") {
+    const namespace = args.trim();
+    if (namespace) {
+      const items = namespaceActions(namespace);
+      if (items.length) {
+        await ctx.reply(
+          items
+            .map((action) => `${action.usage} — ${action.description}`)
+            .join("\n"),
+        );
+        return true;
+      }
+    }
+    await ctx.reply(help);
+    return true;
+  }
+  if (name === "ping") {
+    await ctx.reply("pong");
+    return true;
+  }
+  if (name === "info") {
+    await ctx.reply(
+      `${ctx.env.BOT_NAME} — AI assistant using ${ctx.env.OPENROUTER_MODEL}`,
+    );
+    return true;
+  }
+  if (name === "model") {
+    await ctx.reply(ctx.env.OPENROUTER_MODEL);
+    return true;
+  }
+  if (name === "status") {
+    if (!args.trim()) {
+      await ctx.reply(ctx.status());
+    } else if (args.trim().startsWith("text")) {
+      await ctx.reply(
+        "Profile About updates are unavailable in this WhatsApp Web build: its runtime no longer exposes the method advertised by whatsapp-web.js. No change was made.",
+      );
+    } else {
+      await ctx.reply("Usage: !status (connection status)");
+    }
+    return true;
+  }
+  if (name === "debug" && args.trim() === "permissions") {
+    const chat = await ctx.client.getChatById(ctx.message.chatId);
+    if (!chat.isGroup) {
+      await ctx.reply(
+        `Chat ID: ${ctx.message.chatId}\nSender ID: ${ctx.message.senderId}\nThis is not a group.`,
+      );
+      return true;
+    }
+    const permission = await permissions.groupPermission(
+      ctx.client,
+      chat as import("whatsapp-web.js").GroupChat,
+      ctx.message.senderId,
+    );
+    await ctx.reply(
+      [
+        `Chat ID: ${permission.chatId}`,
+        `Sender ID: ${ctx.message.senderId}`,
+        `Normalized sender: ${permission.sender.user}@${permission.sender.server || "unknown"}`,
+        "Chat is group: yes",
+        `Sender participant: ${permission.senderIsParticipant}`,
+        `Sender group admin: ${permission.senderIsAdmin}`,
+        `Sender group owner: ${permission.senderIsOwner}`,
+        `Command sent by linked account: ${ctx.message.fromMe}`,
+        `Linked account group owner: ${permission.botIsOwner}`,
+        `Bot participant: ${permission.botIsParticipant}`,
+        `Bot group admin: ${permission.botIsAdmin}`,
+        `Resolution: ${permission.allowed ? "allowed" : "denied"}`,
+        permission.reason ? `Reason: ${permission.reason}` : "",
+      ]
+        .filter(Boolean)
+        .join("\n"),
+    );
+    return true;
+  }
+  if (name === "capabilities") {
+    const available = namespaceActions(args.trim() || undefined);
+    await ctx.reply(
+      available.length
+        ? available.map((action) => `${action.id} [${action.risk}]`).join("\n")
+        : "No actions found for that namespace.",
+    );
+    return true;
+  }
+  if (name === "search") {
+    const query = args.trim().toLowerCase();
+    if (!query) {
+      await ctx.reply("Usage: !search <command, action, or description>");
+      return true;
+    }
+    const matches = namespaceActions().filter((action) =>
+      `${action.id} ${action.description} ${action.usage}`
+        .toLowerCase()
+        .includes(query),
+    );
+    await ctx.reply(
+      matches.length
+        ? matches
+            .map((action) => `${action.usage} — ${action.description}`)
+            .join("\n")
+        : "No matching actions.",
+    );
+    return true;
+  }
+  if (name === "confirm") {
+    const result = await actionExecutor.confirm(
+      {
+        client: ctx.client,
+        message: ctx.message,
+        raw: ctx.raw,
+        group: ctx.group,
+      },
+      (action) => authorizeAction(ctx, action),
+    );
+    await ctx.reply(result);
+    return true;
+  }
+  const [subcommand, ...subArgs] = args.trim().split(/\s+/);
+  const action = subcommand
+    ? findAction(name, subcommand.toLowerCase())
+    : undefined;
+  if (action) {
+    const result = await actionExecutor.execute(
+      action,
+      {
+        client: ctx.client,
+        message: ctx.message,
+        raw: ctx.raw,
+        group: ctx.group,
+      },
+      subArgs.join(" "),
+      () => authorizeAction(ctx, action),
+    );
+    await ctx.reply(result);
+    return true;
+  }
+  if (name === "clear") {
+    await ctx.store.clear(ctx.message.chatId);
+    await ctx.reply("Conversation context cleared.");
+    return true;
+  }
+  if (name === "ai" || name === "ask") {
+    if (!args)
+      await ctx.reply(`Usage: ${ctx.env.COMMAND_PREFIX}${name} <question>`);
+    else await ctx.reply(await ctx.ai.ask(ctx.message.chatId, args));
+    return true;
+  }
+  if (name === "summarize") {
+    await ctx.reply(
+      await ctx.ai.ask(
+        ctx.message.chatId,
+        "Summarize the conversation context concisely in bullet points.",
+      ),
+    );
+    return true;
+  }
+  if (name === "translate") {
+    const [language, ...text] = args.split(/\s+/);
+    if (!language || !text.length)
+      await ctx.reply(
+        `Usage: ${ctx.env.COMMAND_PREFIX}translate <language> <text>`,
+      );
+    else
+      await ctx.reply(
+        await ctx.ai.ask(
+          ctx.message.chatId,
+          `Translate into ${language}: ${text.join(" ")}`,
+        ),
+      );
+    return true;
+  }
+  if (!ctx.message.isGroup) return false;
+  if (name === "group") {
+    if (!ctx.group) return false;
+    await ctx.reply(
+      `${ctx.group.name}\nMembers: ${ctx.group.size}\nAdmins: ${ctx.group.adminIds.length}`,
+    );
+    return true;
+  }
+  if (name === "members") {
+    if (!ctx.group) return false;
+    await ctx.reply(
+      `Members (${ctx.group.size}):\n${ctx.group.participantIds.join("\n")}`,
+    );
+    return true;
+  }
+  if (name === "admins") {
+    if (!ctx.group) return false;
+    await ctx.reply(
+      `Admins:\n${ctx.group.adminIds.join("\n") || "None detected"}`,
+    );
+    return true;
+  }
+  if (name === "rules") {
+    await ctx.reply(
+      (await ctx.store.getRules(ctx.message.chatId)) ?? "No group rules set.",
+    );
+    return true;
+  }
+  if (name === "setrules") {
+    if (!args)
+      await ctx.reply(`Usage: ${ctx.env.COMMAND_PREFIX}setrules <rules>`);
+    else {
+      await requireGroupAdmin(ctx);
+      await ctx.store.setRules(ctx.message.chatId, args);
+      await ctx.reply("Group rules saved.");
+    }
+    return true;
+  }
+  if (name === "everyone") {
+    await requireGroupAdmin(ctx);
+    const group = ctx.group;
+    if (!group)
+      throw new Error("Group metadata is unavailable. Try again shortly.");
+    if (group.size > ctx.env.EVERYONE_GROUP_SIZE_LIMIT) {
+      await ctx.reply(
+        `This group exceeds the ${ctx.env.EVERYONE_GROUP_SIZE_LIMIT}-member safety limit.`,
+      );
+      return true;
+    }
+    const wait = ctx.cooldowns.take(
+      `everyone:${ctx.message.chatId}`,
+      ctx.env.EVERYONE_COOLDOWN_SECONDS,
+    );
+    if (wait) {
+      await ctx.reply(`Please wait ${wait}s before mentioning everyone again.`);
+      return true;
+    }
+    await ctx.reply(args || "Attention everyone", {
+      mentions: group.participantIds,
+    });
+    return true;
+  }
+  return false;
+}
