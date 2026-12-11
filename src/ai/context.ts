@@ -4,6 +4,7 @@ export type TurnContext = {
   chatId: string;
   isSelfChat: boolean;
   ownerInvoked: boolean;
+  messageId?: string;
 };
 
 const BASE_RULES = [
