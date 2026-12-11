@@ -7,6 +7,8 @@ type GroupRuleRecord = { chatId: string; rules: string; updatedAt: Date };
 export type MemoryRecord = {
   id: string;
   scopeChatId: string | null;
+  sourceChatId: string;
+  sourceMessageId?: string;
   kind: string;
   content: string;
   confidence: number;
@@ -82,10 +84,10 @@ export class Store {
     await this.usage.insertOne({ event, createdAt: new Date() });
   }
 
-  async remember(content: string, kind: string, scopeChatId: string | null) {
+  async remember(content: string, kind: string, scopeChatId: string | null, sourceChatId: string, sourceMessageId?: string) {
     const id = randomUUID();
     const now = new Date();
-    await this.memories.insertOne({ id, scopeChatId, kind, content, confidence: 1, createdAt: now, updatedAt: now });
+    await this.memories.insertOne({ id, scopeChatId, sourceChatId, sourceMessageId, kind, content, confidence: 1, createdAt: now, updatedAt: now });
     return id;
   }
 
