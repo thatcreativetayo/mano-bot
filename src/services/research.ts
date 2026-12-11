@@ -1,6 +1,7 @@
 import type { Env } from "../config/env.js";
 import type { Store } from "../database/client.js";
 import { fetchPublicUrl } from "../ai/url-fetch.js";
+import { searchPublicWeb } from "../ai/web-search.js";
 import { logger } from "../utils/logger.js";
 
 export class ResearchScheduler {
@@ -40,15 +41,19 @@ export class ResearchScheduler {
       if (!job) return;
       try {
         const pages: string[] = [];
-        for (const url of job.sourceUrls) {
-          try {
-            pages.push(await fetchPublicUrl(url));
-          } catch (error) {
-            pages.push("SOURCE FAILED: " + url + "\n" + (error instanceof Error ? error.message : "Fetch failed."));
+        if (job.sourceUrls.length) {
+          for (const url of job.sourceUrls) {
+            try {
+              pages.push(await fetchPublicUrl(url));
+            } catch (error) {
+              pages.push("SOURCE FAILED: " + url + "\n" + (error instanceof Error ? error.message : "Fetch failed."));
+            }
           }
+        } else {
+          pages.push(...await searchPublicWeb(this.env, job.prompt));
         }
         const usable = pages.filter((page) => !page.startsWith("SOURCE FAILED:"));
-        if (!usable.length) throw new Error("None of the supplied public source URLs could be read.");
+        if (!usable.length) throw new Error("No usable public web sources were found.");
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(), 90_000);
         try {
