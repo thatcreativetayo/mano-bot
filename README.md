@@ -57,7 +57,7 @@ Memories are stored as structured MongoDB records with source chat/message prove
 
 Set `OWNER_TIMEZONE` to an IANA timezone such as `Africa/Lagos`. The reminder worker checks due tasks every 30 seconds and delivers them to self-chat when WhatsApp is connected. If delivery fails, the reminder remains pending for a later retry.
 
-Memory retrieval is currently lexical and recency-aware, not vector/embedding search. Semantic embeddings/reranking, durable long-running research jobs, document parsing, voice transcription, and video understanding remain follow-on implementation work; the current bot does not claim those capabilities. URL fetch is a bounded page reader, not a full web-search/research engine.
+Memory retrieval is request-aware and ranked by lexical relevance, phrase match, confidence, and recency; it is not vector/embedding search. Semantic embeddings/reranking, durable long-running research jobs, document parsing, voice transcription, and video understanding remain follow-on implementation work; the current bot does not claim those capabilities. URL fetch is a bounded page reader, not a full web-search/research engine.
 
 
 # mano-bot
