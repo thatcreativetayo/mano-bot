@@ -45,7 +45,7 @@ const tools = [
     type: "function",
     function: {
       name: "task_create",
-      description: "Create a private reminder/task in the owner's task list. Use only when the owner clearly asks to create or remember a task. dueAt must be an ISO-8601 timestamp or null.",
+      description: "Create a private reminder/task in the owner's task list. Use only when the owner clearly asks to create or remember a task. Convert relative times from OWNER LOCAL TIME into a UTC ISO-8601 timestamp; use null when no due date was specified.",
       parameters: { type: "object", properties: { title: { type: "string" }, dueAt: { type: ["string", "null"], description: "ISO-8601 timestamp, or null if no due date was specified." }, notes: { type: "string" } }, required: ["title", "dueAt"], additionalProperties: false },
     },
   },
