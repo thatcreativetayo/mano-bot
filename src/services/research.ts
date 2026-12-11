@@ -28,6 +28,14 @@ export class ResearchScheduler {
     if (this.running) return;
     this.running = true;
     try {
+      const notifications = await this.store.pendingResearchNotifications();
+      for (const item of notifications) {
+        const message = item.status === "completed"
+          ? "MANO research complete · " + item.id + "\\n\\n" + (item.result ?? "").slice(0, 3500)
+          : "MANO research job failed · " + item.id + "\\n" + (item.error ?? "Unknown error.");
+        await this.deliver(message);
+        await this.store.markResearchJobNotified(item.id);
+      }
       const job = await this.store.claimResearchJob();
       if (!job) return;
       try {
