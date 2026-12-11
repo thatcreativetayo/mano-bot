@@ -108,6 +108,7 @@ whatsapp = new WhatsappClientService(env, {
               "Open loops: " + dossier.openLoops.join("; "),
               "Notes: " + dossier.notes.join("; "),
             ].join("\n") : "";
+            await store.supersedePendingReplies(message.chatId);
             const draft = await ai.ask(
               message.chatId,
               "Draft a concise, natural reply to the latest incoming message. Do not send it. Return only the message text.\n" + dossierText,
@@ -117,9 +118,16 @@ whatsapp = new WhatsappClientService(env, {
               undefined,
               false,
             );
-            await store.supersedePendingReplies(message.chatId);
+            const latestSettings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
+            const latestPolicy = await store.getReplyPolicy(message.chatId);
+            if (latestSettings.outboundPaused || ["quiet", "offline"].includes(latestSettings.mode) || latestPolicy.mode !== "confirm" || latestPolicy.paused) return;
             const id = await store.createPendingReply(message.chatId, message.id, draft);
-            await whatsapp.sendToSelf("MANO reply approval needed\nContact: " + (dossier?.displayName ?? message.chatId) + "\nChat: " + message.chatId + "\nDraft ID: " + id + "\n\n" + draft + "\n\nApprove: " + ownerSettings.commandPrefix + "reply approve " + id + "\nReject: " + ownerSettings.commandPrefix + "reply reject " + id);
+            const publishSettings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
+            if (publishSettings.outboundPaused || ["quiet", "offline"].includes(publishSettings.mode)) {
+              await store.supersedePendingReplies(message.chatId);
+              return;
+            }
+            await whatsapp.sendToSelf("MANO reply approval needed\nContact: " + (dossier?.displayName ?? message.chatId) + "\nChat: " + message.chatId + "\nDraft ID: " + id + "\n\n" + draft + "\n\nApprove: " + publishSettings.commandPrefix + "reply approve " + id + "\nReject: " + publishSettings.commandPrefix + "reply reject " + id);
           } catch (error) {
             logger.warn({ err: error, chatId: message.chatId }, "Approval-first reply draft failed");
           }
@@ -415,6 +423,7 @@ whatsapp = new WhatsappClientService(env, {
           const id = command.args.trim();
           const draft = await store.claimOutboundDraft(id);
           if (!draft) { await reply("Draft not found, expired, or already handled."); return; }
+          let deliveryAccepted = false;
           try {
             const current = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
             if (current.outboundPaused || ["quiet", "offline"].includes(current.mode)) throw new Error("Global outbound pause or current mode blocks sending.");
@@ -424,11 +433,13 @@ whatsapp = new WhatsappClientService(env, {
             const finalSettings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
             if (finalSettings.outboundPaused || ["quiet", "offline"].includes(finalSettings.mode)) throw new Error("Outbound policy changed before delivery.");
             await whatsapp.getRawClient().sendMessage(draft.chatId, draft.body);
+            deliveryAccepted = true;
             await store.finishOutboundDraft(id, true);
             await store.recordAction("draft.send", draft.body, draft.chatId, "success");
             await reply("Sent the reviewed draft to " + (target.name || draft.targetName) + ".");
           } catch (error) {
-            await store.resetOutboundDraft(id);
+            if (!deliveryAccepted) await store.resetOutboundDraft(id);
+            else logger.error({ err: error, draftId: id }, "WhatsApp accepted draft delivery but status reconciliation failed; draft remains non-retryable");
             throw error;
           }
           return;
