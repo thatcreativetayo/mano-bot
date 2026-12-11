@@ -381,6 +381,15 @@ export class Store {
     await this.jobs.updateOne({ id, status: { $in: ["completed", "failed"] }, notifiedAt: { $exists: false } }, { $set: { notifiedAt: new Date() } });
   }
 
+  async recoverStaleResearchJobs(staleAfterMs = 10 * 60_000) {
+    const cutoff = new Date(Date.now() - staleAfterMs);
+    const result = await this.jobs.updateMany(
+      { status: "running", updatedAt: { $lt: cutoff } },
+      { $set: { status: "pending", updatedAt: new Date() } },
+    );
+    return result.modifiedCount;
+  }
+
   async claimResearchJob() {
     return this.jobs.findOneAndUpdate({ status: "pending" }, { $set: { status: "running", updatedAt: new Date() } }, { sort: { createdAt: 1 }, returnDocument: "after" });
   }
