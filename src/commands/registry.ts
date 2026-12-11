@@ -112,7 +112,7 @@ export async function executeCommand(
   ctx: CommandContext,
 ): Promise<boolean> {
   const p = ctx.env.COMMAND_PREFIX;
-  const help = `Core: ${p}help, ${p}capabilities [namespace], ${p}search <query>, ${p}confirm, ${p}ping, ${p}info, ${p}model, ${p}status, ${p}clear\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}\nAI: ${p}ask <question>, ${p}summarize, ${p}translate <language> <text>`;
+  const help = `Core: ${p}help, ${p}ping, ${p}info, ${p}status, ${p}mode, ${p}pause, ${p}resume, ${p}prefix, ${p}wake, ${p}tz, ${p}whoami\nChats: ${p}chats, ${p}summary, ${p}contact, ${p}loops, ${p}watch\nDrafts: ${p}draft <target> | <instruction>, ${p}revise <id> <instruction>, ${p}send <id>, ${p}cancel <id>\nMemory: ${p}remember, ${p}forget, ${p}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe\nTasks/research: ${p}ask, ${p}task, ${p}research, ${p}job\nGroups: ${p}group mode quiet|on_mention|assist; ${p}group info/members/admins\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}`;
   if (name === "help") {
     const namespace = args.trim();
     if (namespace) {
