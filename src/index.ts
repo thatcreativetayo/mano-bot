@@ -213,7 +213,7 @@ whatsapp = new WhatsappClientService(env, {
             const mode = rest.join(" ").trim();
             if (!["quiet", "on_mention", "assist"].includes(mode)) { await reply("Usage: .group mode quiet|on_mention|assist"); return; }
             await store.setGroupMode(message.chatId, mode as "quiet" | "on_mention" | "assist");
-            await reply("Group mode set to " + mode + ". Owner-only outputs remain private unless on_mention is enabled.");
+            await reply("Group mode set to " + mode + ". Direct replies stay in this group; background assistance follows the selected group mode.");
             return;
           }
         }
