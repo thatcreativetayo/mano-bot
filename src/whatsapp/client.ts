@@ -10,51 +10,25 @@ const macChromePath =
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
 function splitWhatsAppText(text: string, limit = 3500): string[] {
-  const remaining = text.trim();
-  if (!remaining) return [""];
+  if (!text) return [""];
   const chunks: string[] = [];
-  let buffer = "";
+  let offset = 0;
 
-  const flush = () => {
-    if (buffer.trim()) chunks.push(buffer.trim());
-    buffer = "";
-  };
-  const appendLong = (value: string) => {
-    let rest = value;
-    while (rest.length > limit) {
-      let cut = rest.lastIndexOf(" ", limit);
-      if (cut < Math.floor(limit * 0.6)) cut = limit;
-      chunks.push(rest.slice(0, cut).trim());
-      rest = rest.slice(cut).trimStart();
+  while (offset < text.length) {
+    let end = Math.min(offset + limit, text.length);
+    if (end < text.length) {
+      const window = text.slice(offset, end);
+      const paragraphBreak = window.lastIndexOf("\n\n");
+      const lineBreak = window.lastIndexOf("\n");
+      const wordBreak = window.lastIndexOf(" ");
+      const boundary = Math.max(paragraphBreak + 2, lineBreak + 1, wordBreak + 1);
+      if (boundary > Math.floor(limit * 0.6)) end = offset + boundary;
+      if (end < text.length && end > offset && /[\uD800-\uDBFF]/.test(text[end - 1]!)) end -= 1;
     }
-    buffer = rest;
-  };
-
-  for (const paragraph of remaining.split(/\n{2,}/)) {
-    const candidate = buffer ? buffer + "\n\n" + paragraph : paragraph;
-    if (candidate.length <= limit) {
-      buffer = candidate;
-      continue;
-    }
-    flush();
-    if (paragraph.length <= limit) {
-      buffer = paragraph;
-      continue;
-    }
-    const lines = paragraph.split("\n");
-    for (const line of lines) {
-      const next = buffer ? buffer + "\n" + line : line;
-      if (next.length <= limit) {
-        buffer = next;
-      } else {
-        flush();
-        if (line.length <= limit) buffer = line;
-        else appendLong(line);
-      }
-    }
-    flush();
+    chunks.push(text.slice(offset, end));
+    offset = end;
   }
-  flush();
+
   return chunks;
 }
 
