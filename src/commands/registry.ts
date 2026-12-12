@@ -181,7 +181,7 @@ export async function executeCommand(
       "Made to make your WhatsApp feel a little more organised.  ✦",
     );
     const output = brand.join("\n");
-    await ctx.reply(output.length > 12000 ? output.slice(0, 11900) + "\n… menu shortened; use !help <namespace> for details." : output);
+    await ctx.reply(output);
     return true;
   }
   if (name === "help") {
