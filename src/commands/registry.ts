@@ -136,7 +136,7 @@ export async function executeCommand(
       `${prefix}model   — show the active AI model`,
       "",
       "〔 CORE & CONTROL 〕",
-      [`${prefix}status`, `${prefix}info`, `${prefix}mode assistant|command|quiet|offline`, `${prefix}pause`, `${prefix}resume`, `${prefix}prefix <symbol>`, `${prefix}wake <word>`, `${prefix}tz <timezone>`, `${prefix}whoami`, `${prefix}confirm <token>`].join("\n"),
+      [`${prefix}status`, `${prefix}info`, `${prefix}mode assistant|command|quiet|offline`, `${prefix}pause`, `${prefix}resume`, `${prefix}prefix <symbol>`, `${prefix}wake <word>`, `${prefix}tz <timezone>`, `${prefix}whoami`, `${prefix}confirm <token>`, `${prefix}clear`, `${prefix}summarize`, `${prefix}translate <language> <text>`].join("\n"),
       "",
       "〔 CHATS & PEOPLE 〕",
       [`${prefix}chats [search]`, `${prefix}summary <chat> [last 2d]`, `${prefix}contact <name>`, `${prefix}loops <name>`, `${prefix}watch <chat> on|off`].join("\n"),
