@@ -9,6 +9,55 @@ const { Client, LocalAuth } = whatsappWeb;
 const macChromePath =
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
 
+function splitWhatsAppText(text: string, limit = 3500): string[] {
+  const remaining = text.trim();
+  if (!remaining) return [""];
+  const chunks: string[] = [];
+  let buffer = "";
+
+  const flush = () => {
+    if (buffer.trim()) chunks.push(buffer.trim());
+    buffer = "";
+  };
+  const appendLong = (value: string) => {
+    let rest = value;
+    while (rest.length > limit) {
+      let cut = rest.lastIndexOf(" ", limit);
+      if (cut < Math.floor(limit * 0.6)) cut = limit;
+      chunks.push(rest.slice(0, cut).trim());
+      rest = rest.slice(cut).trimStart();
+    }
+    buffer = rest;
+  };
+
+  for (const paragraph of remaining.split(/\n{2,}/)) {
+    const candidate = buffer ? buffer + "\n\n" + paragraph : paragraph;
+    if (candidate.length <= limit) {
+      buffer = candidate;
+      continue;
+    }
+    flush();
+    if (paragraph.length <= limit) {
+      buffer = paragraph;
+      continue;
+    }
+    const lines = paragraph.split("\n");
+    for (const line of lines) {
+      const next = buffer ? buffer + "\n" + line : line;
+      if (next.length <= limit) {
+        buffer = next;
+      } else {
+        flush();
+        if (line.length <= limit) buffer = line;
+        else appendLong(line);
+      }
+    }
+    flush();
+  }
+  flush();
+  return chunks;
+}
+
 function resolveBrowserPath(configuredPath?: string) {
   if (configuredPath) return configuredPath;
   if (process.platform === "darwin" && existsSync(macChromePath)) {
@@ -201,8 +250,10 @@ export class WhatsappClientService {
     if (!selfId || this.status !== "ready") throw new Error("WhatsApp is not ready to deliver a reminder.");
     this.replyInFlight += 1;
     try {
-      const sent = await this.client.sendMessage(selfId, text);
-      this.botMessageIds.add(sent.id._serialized);
+      for (const chunk of splitWhatsAppText(text)) {
+        const sent = await this.client.sendMessage(selfId, chunk);
+        this.botMessageIds.add(sent.id._serialized);
+      }
     } finally {
       this.replyInFlight -= 1;
     }
@@ -214,12 +265,18 @@ export class WhatsappClientService {
   ) {
     this.replyInFlight += 1;
     try {
+      const chunks = splitWhatsAppText(text);
       const sent = await message.reply(
-        text,
+        chunks[0]!,
         undefined,
         options?.mentions ? { mentions: options.mentions } : undefined,
       );
       this.botMessageIds.add(sent.id._serialized);
+      const chatId = message.fromMe ? message.to : message.from;
+      for (const chunk of chunks.slice(1)) {
+        const next = await this.client.sendMessage(chatId, chunk);
+        this.botMessageIds.add(next.id._serialized);
+      }
     } finally {
       this.replyInFlight -= 1;
     }
