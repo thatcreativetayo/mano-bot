@@ -179,16 +179,8 @@ whatsapp = new WhatsappClientService(env, {
     const reply = async (text: string, options?: { mentions?: string[] }) => {
       const current = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
       if ((current.outboundPaused || ["quiet", "offline"].includes(current.mode)) && !controlCommand) return;
-      // A message sent by the owner inside a group must always receive its
-      // response in that same group. Group mode controls background assistance,
-      // not the destination of direct replies to the owner's messages.
-      if (message.isGroup) {
-        return whatsapp.reply(raw, text, options);
-      }
-      if (message.fromMe && !message.isSelfChat) {
-        await whatsapp.sendToSelf(text);
-        return;
-      }
+      // Direct replies always stay in the conversation that triggered them,
+      // whether the owner sent the message or received it.
       return whatsapp.reply(raw, text, options);
     };
     const resolveChat = async (query: string) => {
