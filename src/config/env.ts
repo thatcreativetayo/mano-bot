@@ -43,7 +43,6 @@ const schema = z.object({
   PUPPETEER_HEADLESS: bool,
   PUPPETEER_EXECUTABLE_PATH: z.string().optional(),
   AI_TEMPERATURE: z.coerce.number().min(0).max(2).default(0.7),
-  AI_MAX_TOKENS: z.coerce.number().int().positive().default(800),
   CONVERSATION_HISTORY_LIMIT: z.coerce.number().int().positive().default(12),
   ALLOWED_USERS: csv,
   ALLOWED_GROUPS: csv,
