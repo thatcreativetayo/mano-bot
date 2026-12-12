@@ -130,7 +130,7 @@ export class Store {
   async createOutboundDraft(chatId: string, targetName: string, body: string) {
     const id = "d_" + randomUUID().slice(0, 12);
     const now = new Date();
-    await this.drafts.insertOne({ id, chatId, targetName, body: body.slice(0, 3500), status: "pending", createdAt: now, updatedAt: now });
+    await this.drafts.insertOne({ id, chatId, targetName, body, status: "pending", createdAt: now, updatedAt: now });
     return id;
   }
   async listOutboundDrafts(limit = 20) {
@@ -140,7 +140,7 @@ export class Store {
     return this.drafts.findOne({ id, status: "pending", createdAt: { $gt: new Date(Date.now() - 24 * 60 * 60_000) } });
   }
   async updateOutboundDraft(id: string, body: string) {
-    const result = await this.drafts.updateOne({ id, status: "pending" }, { $set: { body: body.slice(0, 3500), updatedAt: new Date() } });
+    const result = await this.drafts.updateOne({ id, status: "pending" }, { $set: { body, updatedAt: new Date() } });
     return result.modifiedCount > 0;
   }
   async claimOutboundDraft(id: string) {
@@ -190,7 +190,7 @@ export class Store {
   }
   async createPendingReply(chatId: string, inboundMessageId: string, draft: string) {
     const id = "rp_" + randomUUID().slice(0, 12);
-    await this.pendingReplies.insertOne({ id, chatId, inboundMessageId, draft: draft.slice(0, 3500), status: "pending", createdAt: new Date() });
+    await this.pendingReplies.insertOne({ id, chatId, inboundMessageId, draft, status: "pending", createdAt: new Date() });
     return id;
   }
   async listPendingReplies(limit = 20) {
@@ -303,7 +303,7 @@ export class Store {
 
 
   async correctMemory(id: string, content: string, embedding?: number[], embeddingModel?: string) {
-    const result = await this.memories.updateOne({ id }, { $set: { content: content.slice(0, 2000), embedding, embeddingModel, updatedAt: new Date() } });
+    const result = await this.memories.updateOne({ id }, { $set: { content, embedding, embeddingModel, updatedAt: new Date() } });
     return result.modifiedCount > 0;
   }
   async pinMemory(id: string, pinned: boolean) {
