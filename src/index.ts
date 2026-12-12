@@ -158,7 +158,9 @@ whatsapp = new WhatsappClientService(env, {
       }
     }
     const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
-    const command = /^!menu(?:\\s|$)/i.test(message.body.trim())\n      ? { name: "menu", args: "" }\n      : parseCommand(message.body, settings.commandPrefix);
+    const command = /^!menu(?:\s|$)/i.test(message.body.trim())
+      ? { name: "menu", args: "" }
+      : parseCommand(message.body, settings.commandPrefix);
     if (message.fromMe && !message.isSelfChat && !message.isGroup) {
       replyGenerations.set(message.chatId, message.id);
       await store.supersedePendingReplies(message.chatId);
