@@ -29,6 +29,7 @@ export class WhatsappClientService {
   private client: InstanceType<typeof Client>;
   private seen = new Map<string, number>();
   private status = "starting";
+  private ready = false;
   private stopping = false;
   private reconnectTimer?: NodeJS.Timeout;
   private replyInFlight = 0;
@@ -66,6 +67,7 @@ export class WhatsappClientService {
     this.stopping = true;
     if (this.reconnectTimer) clearTimeout(this.reconnectTimer);
     await this.client.destroy();
+    this.ready = false;
     this.setStatus("stopped");
   }
   private setStatus(status: string) {
@@ -79,17 +81,28 @@ export class WhatsappClientService {
       console.log("\nScan this WhatsApp QR code:\n");
       qrcode.generate(qr, { small: true });
     });
-    this.client.on("loading_screen", (percent, message) =>
-      this.setStatus(`loading (${percent}%): ${message}`),
-    );
+    this.client.on("loading_screen", (percent, message) => {
+      // whatsapp-web.js often emits loading_screen again after `ready`
+      // while chats sync. That must not flip the client back to "not ready".
+      if (this.ready) {
+        logger.debug({ percent, message }, "WhatsApp sync after ready");
+        return;
+      }
+      this.setStatus(`loading (${percent}%): ${message}`);
+    });
     this.client.on("authenticated", () => this.setStatus("authenticated"));
     this.client.on("auth_failure", (message) => {
       logger.error({ message }, "WhatsApp authentication failed");
+      this.ready = false;
       this.setStatus("auth_failure");
     });
-    this.client.on("ready", () => this.setStatus("ready"));
+    this.client.on("ready", () => {
+      this.ready = true;
+      this.setStatus("ready");
+    });
     this.client.on("disconnected", (reason) => {
       logger.warn({ reason }, "WhatsApp disconnected");
+      this.ready = false;
       this.setStatus(`disconnected: ${reason}`);
       if (!this.stopping && reason !== "LOGOUT") this.scheduleReconnect();
     });
@@ -179,6 +192,9 @@ export class WhatsappClientService {
   private isSelfChat(message: Message) {
     const ownId = this.client.info?.wid._serialized;
     return Boolean(ownId && message.from === ownId && message.to === ownId);
+  }
+  isReady() {
+    return this.ready && Boolean(this.client.info?.wid?._serialized);
   }
   async sendToSelf(text: string) {
     const selfId = this.client.info?.wid?._serialized;
