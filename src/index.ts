@@ -183,13 +183,13 @@ whatsapp = new WhatsappClientService(env, {
       // response in that same group. Group mode controls background assistance,
       // not the destination of direct replies to the owner's messages.
       if (message.isGroup) {
-        return whatsapp.reply(raw, text.slice(0, 4000), options);
+        return whatsapp.reply(raw, text, options);
       }
       if (message.fromMe && !message.isSelfChat) {
-        await whatsapp.sendToSelf(text.slice(0, 4000));
+        await whatsapp.sendToSelf(text);
         return;
       }
-      return whatsapp.reply(raw, text.slice(0, 4000), options);
+      return whatsapp.reply(raw, text, options);
     };
     const resolveChat = async (query: string) => {
       const chats = await whatsapp.getRawClient().getChats();
