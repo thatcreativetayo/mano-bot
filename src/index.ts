@@ -92,7 +92,7 @@ whatsapp = new WhatsappClientService(env, {
             await store.addMessage(message.chatId, "user", message.body.slice(0, 4000));
             const chatInfo = await raw.getChat();
             const preview = message.body.length > 240 ? message.body.slice(0, 237) + "..." : message.body;
-            await whatsapp.sendToSelf("WATCH · " + (chatInfo.name || message.chatId) + "\\n" + preview + "\\nReply in WhatsApp when ready, or use .summary / .draft.");
+            await whatsapp.sendToSelf("WATCH · " + (chatInfo.name || message.chatId) + "\n" + preview + "\nReply in WhatsApp when ready, or use .summary / .draft.");
           } catch (error) {
             logger.warn({ err: error, chatId: message.chatId }, "Watch notification failed");
           }
@@ -158,7 +158,9 @@ whatsapp = new WhatsappClientService(env, {
       }
     }
     const settings = await store.getOwnerSettings({ commandPrefix: env.COMMAND_PREFIX, wakeWord: "mano", timezone: env.OWNER_TIMEZONE });
-    const command = /^!menu(?:\\s|$)/i.test(message.body.trim())\n      ? { name: "menu", args: "" }\n      : parseCommand(message.body, settings.commandPrefix);
+    const command = /^!menu(?:\s|$)/i.test(message.body.trim())
+      ? { name: "menu", args: "" }
+      : parseCommand(message.body, settings.commandPrefix);
     if (message.fromMe && !message.isSelfChat && !message.isGroup) {
       replyGenerations.set(message.chatId, message.id);
       await store.supersedePendingReplies(message.chatId);
