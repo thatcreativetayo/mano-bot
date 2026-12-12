@@ -131,22 +131,22 @@ export async function executeCommand(
       `${prefix}ping   — check if MANO is awake`,
       "",
       "〔 CORE & CONTROL 〕",
-      [`${prefix}status`, `${prefix}info`, `${prefix}mode assistant|command|quiet|offline`, `${prefix}pause`, `${prefix}resume`, `${prefix}prefix <symbol>`, `${prefix}wake <word>`, `${prefix}tz <timezone>`, `${prefix}whoami`, `${prefix}confirm <token>`].join("\\n"),
+      [`${prefix}status`, `${prefix}info`, `${prefix}mode assistant|command|quiet|offline`, `${prefix}pause`, `${prefix}resume`, `${prefix}prefix <symbol>`, `${prefix}wake <word>`, `${prefix}tz <timezone>`, `${prefix}whoami`, `${prefix}confirm <token>`].join("\n"),
       "",
       "〔 CHATS & PEOPLE 〕",
-      [`${prefix}chats [search]`, `${prefix}summary <chat> [last 2d]`, `${prefix}contact <name>`, `${prefix}loops <name>`, `${prefix}watch <chat> on|off`].join("\\n"),
+      [`${prefix}chats [search]`, `${prefix}summary <chat> [last 2d]`, `${prefix}contact <name>`, `${prefix}loops <name>`, `${prefix}watch <chat> on|off`].join("\n"),
       "",
       "〔 DRAFTS & REPLIES 〕",
-      [`${prefix}draft <chat> | <instruction>`, `${prefix}revise <id> <instruction>`, `${prefix}send <id>`, `${prefix}cancel <id>`, `${prefix}reply confirm|off|pause|resume <DM>`, `${prefix}reply pending`, `${prefix}reply approve|reject <id>`].join("\\n"),
+      [`${prefix}draft <chat> | <instruction>`, `${prefix}revise <id> <instruction>`, `${prefix}send <id>`, `${prefix}cancel <id>`, `${prefix}reply confirm|off|pause|resume <DM>`, `${prefix}reply pending`, `${prefix}reply approve|reject <id>`].join("\n"),
       "",
       "〔 MEMORY 〕",
-      [`${prefix}remember <fact>`, `${prefix}forget <fact>`, `${prefix}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe`].join("\\n"),
+      [`${prefix}remember <fact>`, `${prefix}forget <fact>`, `${prefix}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe`].join("\n"),
       "",
       "〔 TASKS & RESEARCH 〕",
-      [`${prefix}task list`, `${prefix}task add <title> [| due time]`, `${prefix}task done|cancel <id>`, `${prefix}task snooze <id> | <time>`, `${prefix}remind <time> | <reminder>`, `${prefix}research <question> [| URLs]`, `${prefix}job list|cancel <id>`].join("\\n"),
+      [`${prefix}task list`, `${prefix}task add <title> [| due time]`, `${prefix}task done|cancel <id>`, `${prefix}task snooze <id> | <time>`, `${prefix}remind <time> | <reminder>`, `${prefix}research <question> [| URLs]`, `${prefix}job list|cancel <id>`].join("\n"),
       "",
       "〔 GROUP TOOLS 〕",
-      [`${prefix}group mode quiet|on_mention|assist`, `${prefix}group info`, `${prefix}group members`, `${prefix}group admins`, `${prefix}rules`, `${prefix}setrules <text>`, `${prefix}everyone [message]`].join("\\n"),
+      [`${prefix}group mode quiet|on_mention|assist`, `${prefix}group info`, `${prefix}group members`, `${prefix}group admins`, `${prefix}rules`, `${prefix}setrules <text>`, `${prefix}everyone [message]`].join("\n"),
       "",
       "〔 ACTION NAMESPACES 〕",
     ];
@@ -172,11 +172,11 @@ export async function executeCommand(
       "• Group-management actions may require you to be a group admin.",
       "• Private tasks, memory and contact dossiers belong in your self-chat.",
       "",
-      "Need one command? Use `${prefix}help <namespace>`.",
+      `Need one command? Use ${prefix}help <namespace>.`,
       "Made to make your WhatsApp feel a little more organised.  ✦",
     );
-    const output = brand.join("\\n");
-    await ctx.reply(output.length > 12000 ? output.slice(0, 11900) + "\\n… menu shortened; use !help <namespace> for details." : output);
+    const output = brand.join("\n");
+    await ctx.reply(output.length > 12000 ? output.slice(0, 11900) + "\n… menu shortened; use !help <namespace> for details." : output);
     return true;
   }
   if (name === "help") {
