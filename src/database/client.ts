@@ -181,6 +181,10 @@ export class Store {
     const result = await this.pendingReplies.updateMany({ chatId, status: { $in: ["pending", "sending"] } }, { $set: { status: "cancelled", resolvedAt: new Date() } });
     return result.modifiedCount;
   }
+  async cancelPendingReply(id: string) {
+    const result = await this.pendingReplies.updateOne({ id, status: "pending" }, { $set: { status: "cancelled", resolvedAt: new Date() } });
+    return result.modifiedCount > 0;
+  }
   async isPendingReplySending(id: string) {
     return Boolean(await this.pendingReplies.findOne({ id, status: "sending" }, { projection: { id: 1 } }));
   }
@@ -270,11 +274,17 @@ export class Store {
   }
 
   async searchMemories(query: string, chatId: string, isSelfChat: boolean, limit = 10, queryEmbedding?: number[], embeddingModel?: string): Promise<MemoryRecord[]> {
-    const terms = query.toLowerCase().trim().split(/\\s+/).filter((term) => term.length > 1).slice(0, 12);
-    const filter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
-    if (terms.length) filter.$or = terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } }));
-    const candidates = await this.memories.find(filter).sort({ createdAt: -1 }).limit(300).toArray();
-    if (!terms.length) return candidates.slice(0, Math.min(Math.max(limit, 1), 25));
+    const terms = query.toLowerCase().trim().split(/\s+/).filter((term) => term.length > 1).slice(0, 12);
+    const scopeFilter: Filter<MemoryRecord> = isSelfChat ? {} : { scopeChatId: chatId };
+    const lexicalFilter: Filter<MemoryRecord> = terms.length
+      ? { ...scopeFilter, $or: terms.map((term) => ({ content: { $regex: escapeRegex(term), $options: "i" } })) }
+      : scopeFilter;
+    const lexicalCandidates = await this.memories.find(lexicalFilter).sort({ createdAt: -1 }).limit(300).toArray();
+    const semanticCandidates = queryEmbedding && embeddingModel
+      ? await this.memories.find({ ...scopeFilter, embeddingModel, embedding: { $exists: true } }).sort({ updatedAt: -1 }).limit(300).toArray()
+      : [];
+    const candidates = [...new Map([...lexicalCandidates, ...semanticCandidates].map((item) => [item.id, item])).values()];
+    if (!terms.length && !queryEmbedding) return candidates.slice(0, Math.min(Math.max(limit, 1), 25));
     const phrase = query.toLowerCase().trim();
     const ranked = candidates.map((memory) => {
       const value = memory.content.toLowerCase();
@@ -323,6 +333,18 @@ export class Store {
   async upsertContact(input: Omit<ContactRecord, "updatedAt">) {
     await this.contacts.updateOne({ chatId: input.chatId }, { $set: { ...input, updatedAt: new Date() } }, { upsert: true });
     return this.contacts.findOne({ chatId: input.chatId });
+  }
+  async touchContactMetadata(chatId: string, displayName: string, whatsappNumber: string) {
+    const now = new Date();
+    await this.contacts.updateOne(
+      { chatId },
+      {
+        $set: { displayName, whatsappNumber, lastInteractionAt: now, updatedAt: now },
+        $setOnInsert: { aliases: [], relationship: "", preferences: [], openLoops: [], notes: [] },
+      },
+      { upsert: true },
+    );
+    return this.contacts.findOne({ chatId });
   }
   async getContact(chatId: string) { return this.contacts.findOne({ chatId }); }
   async searchContacts(query: string, limit = 10) {
@@ -381,6 +403,15 @@ export class Store {
     await this.jobs.updateOne({ id, status: { $in: ["completed", "failed"] }, notifiedAt: { $exists: false } }, { $set: { notifiedAt: new Date() } });
   }
 
+  async recoverStaleResearchJobs(staleAfterMs = 10 * 60_000) {
+    const cutoff = new Date(Date.now() - staleAfterMs);
+    const result = await this.jobs.updateMany(
+      { status: "running", updatedAt: { $lt: cutoff } },
+      { $set: { status: "pending", updatedAt: new Date() } },
+    );
+    return result.modifiedCount;
+  }
+
   async claimResearchJob() {
     return this.jobs.findOneAndUpdate({ status: "pending" }, { $set: { status: "running", updatedAt: new Date() } }, { sort: { createdAt: 1 }, returnDocument: "after" });
   }
@@ -418,11 +449,13 @@ export class Store {
       .sort({ dueAt: 1 }).limit(25).toArray();
   }
 
-  async markTaskReminded(id: string) {
-    const task = await this.tasks.findOne({ id, status: "open", remindedAt: { $exists: false } });
+  async markTaskReminded(id: string, deliveredDueAt: Date | null) {
+    if (!deliveredDueAt) return;
+    const occurrence = { id, status: "open" as const, dueAt: deliveredDueAt, remindedAt: { $exists: false } };
+    const task = await this.tasks.findOne(occurrence);
     if (!task) return;
     if (!task.recurrence || !task.dueAt) {
-      await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { remindedAt: new Date() } });
+      await this.tasks.updateOne(occurrence, { $set: { remindedAt: new Date() } });
       return;
     }
     const next = new Date(task.dueAt);
@@ -430,7 +463,7 @@ export class Store {
       next.setUTCDate(next.getUTCDate() + (task.recurrence === "weekly" ? 7 : 1));
       if (task.recurrence === "weekdays" && [0, 6].includes(next.getUTCDay())) next.setUTCDate(next.getUTCDate() + (next.getUTCDay() === 6 ? 2 : 1));
     } while (next <= new Date());
-    await this.tasks.updateOne({ id, status: "open", remindedAt: { $exists: false } }, { $set: { dueAt: next }, $unset: { remindedAt: "" } });
+    await this.tasks.updateOne(occurrence, { $set: { dueAt: next }, $unset: { remindedAt: "" } });
   }
 
   async snoozeTask(id: string, dueAt: Date) {

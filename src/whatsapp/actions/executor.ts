@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { Action, ActionContext } from "./types.js";
 
 type PendingAction = {
@@ -5,6 +6,7 @@ type PendingAction = {
   args: string;
   context: ActionContext;
   expiresAt: number;
+  confirmationChatId: string;
 };
 
 export class ActionExecutor {
@@ -21,32 +23,35 @@ export class ActionExecutor {
     authorize: () => Promise<void>,
     confirmationChatId = context.message.chatId,
     confirmationPreview = args,
+    requireConfirmation = false,
   ) {
     await authorize();
-    if (action.risk === "sensitive" || action.risk === "destructive") {
-      const key = confirmationChatId;
-      this.pending.set(key, {
+    if (requireConfirmation || action.risk === "sensitive" || action.risk === "destructive") {
+      const token = randomUUID().slice(0, 8);
+      this.pending.set(token, {
         action,
         args,
         context,
+        confirmationChatId,
         expiresAt: Date.now() + 120_000,
       });
-      return `Confirmation required for ${action.id}. Preview: ${confirmationPreview.slice(0, 300) || "(no arguments)"}. Send the configured confirmation command in the control chat within 2 minutes to proceed.`;
+      return `Confirmation required for ${action.id}. Preview: ${confirmationPreview.slice(0, 300) || "(no arguments)"}. Confirm with .confirm ${token} in this control chat within 2 minutes.`;
     }
     return action.execute(context, args);
   }
 
   async confirm(
     context: ActionContext,
-    authorize: (action: Action, context: ActionContext) => Promise<void>,
+    token: string,
+    authorize: (action: Action, pendingContext: ActionContext, confirmerContext: ActionContext) => Promise<void>,
   ) {
-    const pending = this.pending.get(context.message.chatId);
-    if (!pending || pending.expiresAt < Date.now()) {
-      this.pending.delete(context.message.chatId);
-      throw new Error("There is no active confirmation for this chat.");
+    const pending = this.pending.get(token);
+    if (!pending || pending.confirmationChatId !== context.message.chatId || pending.expiresAt < Date.now()) {
+      this.pending.delete(token);
+      throw new Error("That confirmation token is invalid, expired, or belongs to another control chat.");
     }
-    this.pending.delete(context.message.chatId);
-    await authorize(pending.action, pending.context);
+    this.pending.delete(token);
+    await authorize(pending.action, pending.context, context);
     return pending.action.execute(pending.context, pending.args);
   }
 }

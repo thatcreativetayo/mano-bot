@@ -38,7 +38,7 @@ export class ReminderScheduler {
         const text = "⏰ MANO reminder\n" + task.title + "\nDue: " + when + "\nTask ID: " + task.id;
         try {
           await this.deliver(text);
-          await this.store.markTaskReminded(task.id);
+          await this.store.markTaskReminded(task.id, task.dueAt);
         } catch (error) {
           logger.warn({ taskId: task.id, error }, "Reminder delivery deferred");
           break;

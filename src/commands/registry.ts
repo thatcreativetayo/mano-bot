@@ -103,7 +103,7 @@ export async function executeAgentAction(
     );
     if (!result.allowed) throw new Error(result.reason ?? "Group administrator permission was denied.");
   };
-  return actionExecutor.execute(action, actionContext, args, authorize, context.message.chatId, targetChatId ? "Target: " + targetChatId + "; " + args : args);
+  return actionExecutor.execute(action, actionContext, args, authorize, context.message.chatId, targetChatId ? "Target: " + targetChatId + "; " + args : args, action.risk !== "read");
 }
 
 export async function executeCommand(
@@ -112,7 +112,78 @@ export async function executeCommand(
   ctx: CommandContext,
 ): Promise<boolean> {
   const p = ctx.env.COMMAND_PREFIX;
-  const help = `Core: ${p}help, ${p}ping, ${p}info, ${p}status, ${p}mode, ${p}pause, ${p}resume, ${p}prefix, ${p}wake, ${p}tz, ${p}whoami\nChats: ${p}chats, ${p}summary, ${p}contact, ${p}loops, ${p}watch\nDrafts: ${p}draft <target> | <instruction>, ${p}revise <id> <instruction>, ${p}send <id>, ${p}cancel <id>\nMemory: ${p}remember, ${p}forget, ${p}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe\nTasks/research: ${p}ask, ${p}task, ${p}research, ${p}job\nGroups: ${p}group mode quiet|on_mention|assist; ${p}group info/members/admins\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}`;
+  const help = `Core: ${p}help, ${p}ping, ${p}info, ${p}status, ${p}mode, ${p}pause, ${p}resume, ${p}prefix, ${p}wake, ${p}tz, ${p}whoami, ${p}confirm <token>\nChats: ${p}chats, ${p}summary, ${p}contact, ${p}loops, ${p}watch\nDrafts: ${p}draft <target> | <instruction>, ${p}revise <id> <instruction>, ${p}send <id>, ${p}cancel <id>\nMemory: ${p}remember, ${p}forget, ${p}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe\nTasks/research: ${p}ask, ${p}task, ${p}research, ${p}job\nGroups: ${p}group mode quiet|on_mention|assist; ${p}group info/members/admins\nNamespaces: ${[...new Set(namespaceActions().map((action) => action.namespace))].join(", ")}`;
+  if (name === "menu") {
+    const prefix = ctx.env.COMMAND_PREFIX;
+    const brand = [
+      "╭━━━━━━━━━━━━━━━━━━━━━━╮",
+      "       ✦  M A N O  ✦",
+      "   your personal WhatsApp AI",
+      "╰━━━━━━━━━━━━━━━━━━━━━━╯",
+      "",
+      "⌁  welcome. here's your control map.",
+      "Type a command exactly as shown. Replace words in <angle brackets> with your own values.",
+      "",
+      "〔 START HERE 〕",
+      `${prefix}menu   — this full menu`,
+      `${prefix}help   — quick command guide`,
+      `${prefix}ask <question>   — talk to MANO`,
+      `${prefix}ai <question>   — same as ask`,
+      `${prefix}ping   — check if MANO is awake`,
+      `${prefix}help [namespace]   — command help`,
+      `${prefix}capabilities [namespace]   — list registered actions`,
+      `${prefix}search <terms>   — find an action`,
+      `${prefix}model   — show the active AI model`,
+      "",
+      "〔 CORE & CONTROL 〕",
+      [`${prefix}status`, `${prefix}info`, `${prefix}mode assistant|command|quiet|offline`, `${prefix}pause`, `${prefix}resume`, `${prefix}prefix <symbol>`, `${prefix}wake <word>`, `${prefix}tz <timezone>`, `${prefix}whoami`, `${prefix}confirm <token>`, `${prefix}clear`, `${prefix}summarize`, `${prefix}translate <language> <text>`].join("\n"),
+      "",
+      "〔 CHATS & PEOPLE 〕",
+      [`${prefix}chats [search]`, `${prefix}summary <chat> [last 2d]`, `${prefix}contact <name>`, `${prefix}loops <name>`, `${prefix}watch <chat> on|off`].join("\n"),
+      "",
+      "〔 DRAFTS & REPLIES 〕",
+      [`${prefix}draft <chat> | <instruction>`, `${prefix}revise <id> <instruction>`, `${prefix}send <id>`, `${prefix}cancel <id>`, `${prefix}reply confirm|off|pause|resume <DM>`, `${prefix}reply pending`, `${prefix}reply approve|reject <id>`].join("\n"),
+      "",
+      "〔 MEMORY 〕",
+      [`${prefix}remember <fact>`, `${prefix}forget <fact>`, `${prefix}mem inbox|search|accept|reject|correct|pin|unpin|export|wipe`].join("\n"),
+      "",
+      "〔 TASKS & RESEARCH 〕",
+      [`${prefix}task list`, `${prefix}task add <title> [| due time]`, `${prefix}task done|cancel <id>`, `${prefix}task snooze <id> | <time>`, `${prefix}remind <time> | <reminder>`, `${prefix}research <question> [| URLs]`, `${prefix}job list|cancel <id>`].join("\n"),
+      "",
+      "〔 GROUP TOOLS 〕",
+      [`${prefix}group mode quiet|on_mention|assist`, `${prefix}group info`, `${prefix}group members`, `${prefix}group admins`, `${prefix}rules`, `${prefix}setrules <text>`, `${prefix}everyone [message]`].join("\n"),
+      "",
+      "〔 ACTION NAMESPACES 〕",
+    ];
+    const namespaces = [...new Set(namespaceActions().map((action) => action.namespace))].sort();
+    for (const namespace of namespaces) {
+      const entries = namespaceActions(namespace);
+      brand.push("", `✧ ${namespace.toUpperCase()}  ·  ${entries.length} actions`);
+      for (const action of entries) {
+        brand.push(`  • ${action.usage.replaceAll("!", prefix)}`, `    ${action.description}`);
+      }
+    }
+    brand.push(
+      "",
+      "〔 HOW TO USE NAMESPACES 〕",
+      `${prefix}<namespace> <action> [details]`,
+      `Example: ${prefix}chat info`,
+      `Example: ${prefix}msg react ❤️`,
+      `Example: ${prefix}group info`,
+      "",
+      "⌘  SAFETY NOTES",
+      "• Read-only actions run immediately.",
+      "• Sensitive/destructive actions show a preview and require a confirmation token.",
+      "• Group-management actions may require you to be a group admin.",
+      "• Private tasks, memory and contact dossiers belong in your self-chat.",
+      "",
+      `Need one command? Use ${prefix}help <namespace>.`,
+      "Made to make your WhatsApp feel a little more organised.  ✦",
+    );
+    const output = brand.join("\n");
+    await ctx.reply(output.length > 12000 ? output.slice(0, 11900) + "\n… menu shortened; use !help <namespace> for details." : output);
+    return true;
+  }
   if (name === "help") {
     const namespace = args.trim();
     if (namespace) {
@@ -219,6 +290,8 @@ export async function executeCommand(
     return true;
   }
   if (name === "confirm") {
+    const token = args.trim();
+    if (!token) throw new Error("Usage: .confirm <confirmation-token>");
     const result = await actionExecutor.confirm(
       {
         client: ctx.client,
@@ -226,12 +299,13 @@ export async function executeCommand(
         raw: ctx.raw,
         group: ctx.group,
       },
-      (action, actionContext) => authorizeAction({
+      token,
+      (action, pendingContext, confirmerContext) => authorizeAction({
         ...ctx,
-        message: actionContext.message,
-        group: actionContext.group,
-        client: actionContext.client,
-        raw: actionContext.raw,
+        message: { ...pendingContext.message, senderId: confirmerContext.message.senderId },
+        group: pendingContext.group,
+        client: pendingContext.client,
+        raw: pendingContext.raw,
       }, action),
     );
     await ctx.reply(result);

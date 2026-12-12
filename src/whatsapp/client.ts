@@ -198,9 +198,14 @@ export class WhatsappClientService {
   }
   async sendToSelf(text: string) {
     const selfId = this.client.info?.wid?._serialized;
-    if (!selfId || !this.ready) throw new Error("WhatsApp is not ready to deliver a reminder.");
-    const sent = await this.client.sendMessage(selfId, text);
-    this.botMessageIds.add(sent.id._serialized);
+    if (!selfId || this.status !== "ready") throw new Error("WhatsApp is not ready to deliver a reminder.");
+    this.replyInFlight += 1;
+    try {
+      const sent = await this.client.sendMessage(selfId, text);
+      this.botMessageIds.add(sent.id._serialized);
+    } finally {
+      this.replyInFlight -= 1;
+    }
   }
   async reply(
     message: Message,

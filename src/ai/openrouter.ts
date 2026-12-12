@@ -25,7 +25,7 @@ export class OpenRouter {
     this.tools = new ToolRuntime(store, env);
   }
 
-  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext, media?: MediaInput, allowTools = true): Promise<string> {
+  async ask(chatId: string, prompt: string, isSelfChat = false, ownerInvoked = false, actionContext?: ActionContext, media?: MediaInput, allowTools = true, persistMessages = true): Promise<string> {
     const turn = { chatId, isSelfChat, ownerInvoked, messageId: actionContext?.message.id, query: prompt };
     let queryEmbedding: number[] | undefined;
     try { queryEmbedding = await embedText(this.env, prompt); } catch { /* lexical retrieval remains available when embeddings are unavailable */ }
@@ -41,7 +41,7 @@ export class OpenRouter {
         { type: "image_url", image_url: { url: "data:" + media.mimetype + ";base64," + media.data } },
       ] : prompt },
     ];
-    await this.store.addMessage(chatId, "user", prompt + (media ? "\n[Attachment: " + media.mimetype + "]" : ""));
+    if (persistMessages) await this.store.addMessage(chatId, "user", prompt + (media ? "\n[Attachment: " + media.mimetype + "]" : ""));
 
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 60_000);
@@ -95,7 +95,7 @@ export class OpenRouter {
 
         const answer = message.content?.trim();
         if (!answer) throw new Error("AI provider returned no text response.");
-        await this.store.addMessage(chatId, "assistant", answer);
+        if (persistMessages) await this.store.addMessage(chatId, "assistant", answer);
         return answer;
       }
       throw new Error("MANO reached its tool-call limit for this turn. Try splitting the request into smaller steps.");
