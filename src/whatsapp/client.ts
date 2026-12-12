@@ -240,13 +240,15 @@ export class WhatsappClientService {
     this.replyInFlight += 1;
     try {
       const chunks = splitWhatsAppText(text);
-      const sent = await message.reply(
-        chunks[0]!,
-        undefined,
-        options?.mentions ? { mentions: options.mentions } : undefined,
-      );
-      this.botMessageIds.add(sent.id._serialized);
       const chatId = message.fromMe ? message.to : message.from;
+      const first = message.fromMe
+        ? await this.client.sendMessage(chatId, chunks[0]!, options?.mentions ? { mentions: options.mentions } : undefined)
+        : await message.reply(
+            chunks[0]!,
+            undefined,
+            options?.mentions ? { mentions: options.mentions } : undefined,
+          );
+      this.botMessageIds.add(first.id._serialized);
       for (const chunk of chunks.slice(1)) {
         const next = await this.client.sendMessage(chatId, chunk);
         this.botMessageIds.add(next.id._serialized);
