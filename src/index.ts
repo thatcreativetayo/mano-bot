@@ -89,9 +89,9 @@ whatsapp = new WhatsappClientService(env, {
         ]);
         if (watched && !ownerSettings.outboundPaused && !["quiet", "offline"].includes(ownerSettings.mode)) {
           try {
-            await store.addMessage(message.chatId, "user", message.body.slice(0, 4000));
+            await store.addMessage(message.chatId, "user", message.body);
             const chatInfo = await raw.getChat();
-            const preview = message.body.length > 240 ? message.body.slice(0, 237) + "..." : message.body;
+            const preview = message.body;
             await whatsapp.sendToSelf("WATCH · " + (chatInfo.name || message.chatId) + "\\n" + preview + "\\nReply in WhatsApp when ready, or use .summary / .draft.");
           } catch (error) {
             logger.warn({ err: error, chatId: message.chatId }, "Watch notification failed");
@@ -105,7 +105,7 @@ whatsapp = new WhatsappClientService(env, {
           chatInfo.name || message.chatId,
           message.chatId.replace(/@c\.us$/, ""),
         );
-            await store.addMessage(message.chatId, "user", message.body.slice(0, 4000));
+            await store.addMessage(message.chatId, "user", message.body);
             await store.supersedePendingReplies(message.chatId);
             const draft = await ai.ask(
               message.chatId,
@@ -414,7 +414,7 @@ whatsapp = new WhatsappClientService(env, {
           const target = await resolveChat(command.args.slice(0, divider).trim());
           const instruction = command.args.slice(divider + 1).trim() || "Draft a natural reply to the latest messages.";
           const fetched = await target.fetchMessages({ limit: 35 });
-          const transcript = fetched.filter((item) => item.body.trim()).map((item) => (item.fromMe ? "OWNER" : "OTHER") + ": " + item.body.slice(0, 900)).join("\n").slice(0, 14_000);
+          const transcript = fetched.filter((item) => item.body.trim()).map((item) => (item.fromMe ? "OWNER" : "OTHER") + ": " + item.body).join("\n");
           if (!transcript) { await reply("No cached text history is available for that chat. I won't invent context."); return; }
           const selfId = whatsapp.getRawClient().info?.wid?._serialized;
           if (!selfId) throw new Error("WhatsApp is not ready.");
