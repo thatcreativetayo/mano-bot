@@ -61,7 +61,6 @@ export class OpenRouter {
             messages,
             ...(allowTools ? { tools: this.tools.definitions(turn), tool_choice: "auto" } : {}),
             temperature: this.env.AI_TEMPERATURE,
-            max_tokens: this.env.AI_MAX_TOKENS,
           }),
         });
 
